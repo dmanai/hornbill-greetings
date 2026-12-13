@@ -95,7 +95,7 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
 const THEME_LIST: ThemeConfig[] = Object.values(THEMES);
 
 interface GreetingRecord {
-  mode?: 'quickMaker' | 'upload916';
+  mode?: 'quick' | 'upload' | 'quickMaker' | 'upload916';
   themeId?: ThemeId;
   theme?: ThemeId;
   recipient?: string;
@@ -106,17 +106,24 @@ interface GreetingRecord {
   expiresAt?: { toMillis?: () => number } | number | null;
 }
 
-function getFirestoreDb() {
-  let env: Record<string, string> = {};
-  try {
-    env = (new Function('try { return import.meta.env; } catch (e) { return {}; }')() ||
-      (typeof process !== 'undefined' && process.env ? process.env : {})) as Record<string, string>;
-  } catch {
-    env = {};
-  }
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyC5n8vp6BXHJzYHylataBmv2lSQ-TlbQek',
+  authDomain: 'hornbill-greetings.firebaseapp.com',
+  projectId: 'hornbill-greetings',
+  appId: '1:460174037655:web:4660e6fe6aabd281cd4fd2'
+};
 
-  const apiKey = env.VITE_FIREBASE_API_KEY;
-  const projectId = env.VITE_FIREBASE_PROJECT_ID;
+function getFirestoreDb() {
+  const procEnv =
+    typeof process !== 'undefined' && process.env
+      ? (process.env as Record<string, string | undefined>)
+      : {};
+
+  const apiKey = procEnv.VITE_FIREBASE_API_KEY || DEFAULT_FIREBASE_CONFIG.apiKey;
+  const authDomain = procEnv.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_FIREBASE_CONFIG.authDomain;
+  const projectId = procEnv.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_CONFIG.projectId;
+  const appId = procEnv.VITE_FIREBASE_APP_ID || DEFAULT_FIREBASE_CONFIG.appId;
+
   if (!apiKey || !projectId) return null;
 
   const app =
@@ -124,9 +131,9 @@ function getFirestoreDb() {
       ? getApps()[0]
       : initializeApp({
           apiKey,
-          authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+          authDomain,
           projectId,
-          appId: env.VITE_FIREBASE_APP_ID
+          appId
         });
   return getFirestore(app);
 }
@@ -300,7 +307,7 @@ export const GreetingView: React.FC = () => {
       {/* ABOVE THE FOLD: Full-Screen 9:16 Card ONLY (fills entire mobile viewport) */}
       <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-3">
         {/* Full 9:16 Portrait Greeting Card */}
-        {greeting.mode === 'upload916' && greeting.imageDataUrl ? (
+        {(greeting.mode === 'upload' || greeting.mode === 'upload916') && greeting.imageDataUrl ? (
           <article
             className="relative mx-auto flex w-full max-w-[430px] h-[calc(100dvh-24px)] max-h-[840px] flex-col overflow-hidden rounded-3xl shadow-xl aspect-[9/16]"
             style={{
