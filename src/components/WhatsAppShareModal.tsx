@@ -147,6 +147,10 @@ export function WhatsAppShareModal({
 
         {/* Action Buttons */}
         <div className="space-y-3 pt-1">
+          <p className="text-xs font-medium text-[#57534E] text-center">
+            Wait 2 seconds for the card preview to appear in WhatsApp before tapping Send.
+          </p>
+
           <a
             href={whatsappHref}
             target="_blank"

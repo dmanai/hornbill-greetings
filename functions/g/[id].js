@@ -1,30 +1,4 @@
-const THEME_DEFAULTS = {
-  christmas: {
-    label: 'Christmas',
-    title: 'Merry Christmas',
-    message: 'Wishing you and your family warmth, peace, and joy this Christmas season.'
-  },
-  newyear: {
-    label: 'New Year',
-    title: 'Happy New Year',
-    message: 'May the coming year bring good health, new blessings, and bright moments every day.'
-  },
-  birthday: {
-    label: 'Birthday',
-    title: 'Happy Birthday',
-    message: 'Wishing you a wonderful year ahead filled with happiness, laughter, and good health.'
-  },
-  anniversary: {
-    label: 'Anniversary',
-    title: 'Happy Anniversary',
-    message: 'Celebrating your love and the beautiful journey you share together.'
-  },
-  rip: {
-    label: 'In Loving Memory',
-    title: 'In Loving Memory',
-    message: 'With deepest sympathy and prayers. May their soul rest in eternal peace.'
-  }
-};
+const VALID_THEMES = ['christmas', 'newyear', 'birthday', 'anniversary', 'rip'];
 
 function escapeAttr(str) {
   return String(str || '')
@@ -40,58 +14,50 @@ export async function onRequestGet(context) {
   const id = String(params.id || '').trim();
   const queryTheme = (url.searchParams.get('t') || '').toLowerCase();
 
-  // Fetch root index.html directly so Cloudflare _redirects never bypasses this function
-  const indexUrl = new URL('/index.html', url.origin);
-  const assetResponse = await env.ASSETS.fetch(new Request(indexUrl, request));
+  // Fetch '/' (NOT '/index.html') so Cloudflare Pretty URLs never returns a 308 redirect
+  const rootUrl = new URL('/', url.origin);
+  const assetResponse = await env.ASSETS.fetch(new Request(rootUrl));
   const contentType = assetResponse.headers.get('content-type') || '';
-  if (!contentType.includes('text/html') || !id) {
-    return assetResponse;
-  }
 
   const projectId = env.VITE_FIREBASE_PROJECT_ID || 'hornbill-greetings';
-  let themeKey = THEME_DEFAULTS[queryTheme] ? queryTheme : 'christmas';
-  let title = '';
-  let recipient = '';
-  let sender = '';
-  let message = '';
+  let themeKey = VALID_THEMES.includes(queryTheme) ? queryTheme : 'christmas';
   let hasUploadedImage = false;
 
-  try {
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      projectId
-    )}/databases/(default)/documents/greetings/${encodeURIComponent(id)}`;
-    const fsRes = await fetch(docUrl);
-    if (fsRes.ok) {
-      const doc = await fsRes.json();
-      const fields = doc.fields || {};
-      const storedTheme = (
-        fields.theme?.stringValue ||
-        fields.themeId?.stringValue ||
-        themeKey
-      ).toLowerCase();
-      if (THEME_DEFAULTS[storedTheme]) {
-        themeKey = storedTheme;
+  if (id) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1500);
+    try {
+      const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        projectId
+      )}/databases/(default)/documents/greetings/${encodeURIComponent(id)}`;
+      const fsRes = await fetch(docUrl, { signal: controller.signal });
+      if (fsRes.ok) {
+        const doc = await fsRes.json();
+        const fields = doc.fields || {};
+        const storedTheme = (
+          fields.theme?.stringValue ||
+          fields.themeId?.stringValue ||
+          themeKey
+        ).toLowerCase();
+        if (VALID_THEMES.includes(storedTheme)) {
+          themeKey = storedTheme;
+        }
+        const rawImg = fields.imageDataUrl?.stringValue || '';
+        hasUploadedImage = /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(rawImg);
       }
-      title = fields.title?.stringValue || '';
-      recipient = fields.recipientName?.stringValue || fields.recipient?.stringValue || '';
-      sender = fields.senderName?.stringValue || fields.sender?.stringValue || '';
-      message = fields.message?.stringValue || '';
-      const rawImg = fields.imageDataUrl?.stringValue || '';
-      hasUploadedImage = /^data:image\/(jpeg|jpg|png);base64,/i.test(rawImg);
+    } catch (_) {
+      // 1500ms timeout or fetch error: gracefully fall back to ?t= theme defaults
+    } finally {
+      clearTimeout(timeoutId);
     }
-  } catch (_) {
-    // Use theme defaults
   }
 
   const ogSiteName = 'Hornbillaistudio';
   const ogTitle = 'Hornbillaistudio';
   const ogDescription = 'Digital Greetings';
-  const ogImageUrl = `${url.origin}/og/${encodeURIComponent(id)}?t=${encodeURIComponent(themeKey)}`;
-  const dimensionMeta = hasUploadedImage
-    ? ''
-    : `
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />`;
+  const ogImageUrl = hasUploadedImage
+    ? `${url.origin}/og/${encodeURIComponent(id)}.jpg?t=${encodeURIComponent(themeKey)}`
+    : `${url.origin}/og/${encodeURIComponent(themeKey)}.jpg`;
 
   const metaTags = `
     <meta property="og:type" content="website" />
@@ -100,12 +66,30 @@ export async function onRequestGet(context) {
     <meta property="og:title" content="${escapeAttr(ogTitle)}" />
     <meta property="og:description" content="${escapeAttr(ogDescription)}" />
     <meta property="og:image" content="${escapeAttr(ogImageUrl)}" />
-    <meta property="og:image:secure_url" content="${escapeAttr(ogImageUrl)}" />${dimensionMeta}
+    <meta property="og:image:secure_url" content="${escapeAttr(ogImageUrl)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeAttr(ogTitle)}" />
     <meta name="twitter:description" content="${escapeAttr(ogDescription)}" />
     <meta name="twitter:image" content="${escapeAttr(ogImageUrl)}" />
   `;
+
+  if (!assetResponse.ok || !contentType.includes('text/html')) {
+    return new Response(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>${escapeAttr(
+        ogTitle
+      )}</title>${metaTags}</head><body></body></html>`,
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=300'
+        }
+      }
+    );
+  }
 
   return new HTMLRewriter()
     .on('title', {
@@ -120,7 +104,7 @@ export async function onRequestGet(context) {
     })
     .on('head', {
       element(el) {
-        el.append(metaTags, { html: true });
+        el.prepend(metaTags, { html: true });
       }
     })
     .transform(assetResponse);
