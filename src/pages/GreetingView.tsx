@@ -525,12 +525,12 @@ export const GreetingView: React.FC = () => {
               Hornbill AI Studio
             </a>
             <a
-              href="https://dominion.hornbillaistudio.in"
+              href="https://sky.hornbillaistudio.in/"
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-xl border border-[#E2D7C5] bg-white px-3 py-2 text-[#1C1917] hover:border-[#B45309] hover:text-[#B45309] transition"
             >
-              Dominion Core OS
+              Sky
             </a>
             <a
               href="https://smartboardai.ai.studio"
