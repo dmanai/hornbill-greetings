@@ -1,0 +1,19 @@
+{
+  "rewrites": [
+    {
+      "source": "/g/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot).*"
+        }
+      ],
+      "destination": "/api/og-meta?id=:id"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
