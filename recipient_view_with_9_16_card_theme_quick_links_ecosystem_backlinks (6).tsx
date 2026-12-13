@@ -100,7 +100,7 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
 const THEME_LIST: ThemeConfig[] = Object.values(THEMES);
 
 interface GreetingRecord {
-  mode?: 'quick' | 'upload' | 'quickMaker' | 'upload916';
+  mode?: string;
   themeId?: ThemeId;
   theme?: ThemeId;
   recipient?: string;
@@ -111,23 +111,20 @@ interface GreetingRecord {
   expiresAt?: { toMillis?: () => number } | number | null;
 }
 
-const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyC5n8vp6BXHJzYHylataBmv2lSQ-TlbQek',
-  authDomain: 'hornbill-greetings.firebaseapp.com',
-  projectId: 'hornbill-greetings',
-  appId: '1:460174037655:web:4660e6fe6aabd281cd4fd2'
-};
-
 function getFirestoreDb() {
   const procEnv =
     typeof process !== 'undefined' && process.env
       ? (process.env as Record<string, string | undefined>)
       : {};
 
-  const apiKey = procEnv.VITE_FIREBASE_API_KEY || DEFAULT_FIREBASE_CONFIG.apiKey;
-  const authDomain = procEnv.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_FIREBASE_CONFIG.authDomain;
-  const projectId = procEnv.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_CONFIG.projectId;
-  const appId = procEnv.VITE_FIREBASE_APP_ID || DEFAULT_FIREBASE_CONFIG.appId;
+  const apiKey =
+    procEnv.VITE_FIREBASE_API_KEY || 'AIzaSyC5n8vp6BXHJzYHylataBmv2lSQ-TlbQek';
+  const authDomain =
+    procEnv.VITE_FIREBASE_AUTH_DOMAIN || 'hornbill-greetings.firebaseapp.com';
+  const projectId =
+    procEnv.VITE_FIREBASE_PROJECT_ID || 'hornbill-greetings';
+  const appId =
+    procEnv.VITE_FIREBASE_APP_ID || '1:460174037655:web:4660e6fe6aabd281cd4fd2';
 
   if (!apiKey || !projectId) return null;
 
@@ -157,9 +154,9 @@ export const GreetingView: React.FC = () => {
   const queryTheme = (searchParams.get('t') || 'christmas').toLowerCase() as ThemeId;
 
   const [greeting, setGreeting] = useState<GreetingRecord | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;

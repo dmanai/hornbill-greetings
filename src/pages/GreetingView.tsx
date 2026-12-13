@@ -30,7 +30,8 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
     badgeBg: '#DCFCE7',
     badgeText: '#166534',
     defaultTitle: 'Merry Christmas',
-    defaultMessage: 'Wishing you peace, warmth, and joyful moments with loved ones this Christmas season.',
+    defaultMessage:
+      'Wishing you peace, warmth, and joyful moments with loved ones this Christmas season.',
     closingLabel: 'Christmas Greeting from',
     isRip: false
   },
@@ -44,7 +45,8 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
     badgeBg: '#FEF3C7',
     badgeText: '#92400E',
     defaultTitle: 'Happy New Year',
-    defaultMessage: 'May the coming year bring good health, new blessings, and bright moments every day.',
+    defaultMessage:
+      'May the coming year bring good health, new blessings, and bright moments every day.',
     closingLabel: 'New Year Wishes from',
     isRip: false
   },
@@ -58,7 +60,8 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
     badgeBg: '#FFEDD5',
     badgeText: '#9A3412',
     defaultTitle: 'Happy Birthday',
-    defaultMessage: 'Wishing you a wonderful year ahead filled with happiness, laughter, and good health.',
+    defaultMessage:
+      'Wishing you a wonderful year ahead filled with happiness, laughter, and good health.',
     closingLabel: 'Birthday Wishes from',
     isRip: false
   },
@@ -72,7 +75,8 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
     badgeBg: '#FFE4E6',
     badgeText: '#881337',
     defaultTitle: 'Happy Anniversary',
-    defaultMessage: 'Celebrating your love and the beautiful journey you share together.',
+    defaultMessage:
+      'Celebrating your love and the beautiful journey you share together.',
     closingLabel: 'Anniversary Wishes from',
     isRip: false
   },
@@ -86,7 +90,8 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
     badgeBg: '#E7E2DA',
     badgeText: '#44403C',
     defaultTitle: 'In Loving Memory',
-    defaultMessage: 'With deepest sympathy and prayers. May their soul rest in eternal peace.',
+    defaultMessage:
+      'With deepest sympathy and prayers. May their soul rest in eternal peace.',
     closingLabel: 'Memorial Tribute from',
     isRip: true
   }
@@ -135,14 +140,20 @@ function getFirestoreDb() {
           projectId,
           appId
         });
+
   return getFirestore(app);
 }
 
 export const GreetingView: React.FC = () => {
-  const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/').filter(Boolean) : [];
+  const pathParts =
+    typeof window !== 'undefined'
+      ? window.location.pathname.split('/').filter(Boolean)
+      : [];
   const id = pathParts[0] === 'g' && pathParts[1] ? pathParts[1] : null;
   const searchParams =
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
   const queryTheme = (searchParams.get('t') || 'christmas').toLowerCase() as ThemeId;
 
   const [greeting, setGreeting] = useState<GreetingRecord | null>(null);
@@ -154,7 +165,6 @@ export const GreetingView: React.FC = () => {
     let active = true;
 
     async function loadGreeting() {
-      // Demo preview fallback when opened directly without /g/:id
       if (!id) {
         const demoTheme = THEMES[queryTheme] || THEMES.christmas;
         setGreeting({
@@ -306,7 +316,6 @@ export const GreetingView: React.FC = () => {
 
       {/* ABOVE THE FOLD: Full-Screen 9:16 Card ONLY (fills entire mobile viewport) */}
       <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-3">
-        {/* Full 9:16 Portrait Greeting Card */}
         {(greeting.mode === 'upload' || greeting.mode === 'upload916') && greeting.imageDataUrl ? (
           <article
             className="relative mx-auto flex w-full max-w-[430px] h-[calc(100dvh-24px)] max-h-[840px] flex-col overflow-hidden rounded-3xl shadow-xl aspect-[9/16]"
@@ -332,6 +341,7 @@ export const GreetingView: React.FC = () => {
                 className="h-full w-full object-cover"
               />
             </div>
+
             {(greeting.recipient || greeting.message || greeting.sender) && (
               <div
                 className="shrink-0 border-t px-5 py-4 space-y-1 text-center"
@@ -385,7 +395,6 @@ export const GreetingView: React.FC = () => {
                 background: `linear-gradient(180deg, ${theme.cardBg} 0%, #FAF6F0 100%)`
               }}
             >
-              {/* Top Theme Pill & Ornament */}
               <div className="flex flex-col items-center space-y-3 pt-2">
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-wider"
@@ -393,16 +402,24 @@ export const GreetingView: React.FC = () => {
                 >
                   {theme.label}
                 </span>
-                <div className="flex items-center justify-center gap-3 text-xl" style={{ color: theme.accentColor }}>
+                <div
+                  className="flex items-center justify-center gap-3 text-xl"
+                  style={{ color: theme.accentColor }}
+                >
                   <span>✦</span>
-                  <span className="h-px w-14" style={{ backgroundColor: `${theme.borderColor}55` }} />
+                  <span
+                    className="h-px w-14"
+                    style={{ backgroundColor: `${theme.borderColor}55` }}
+                  />
                   <span>★</span>
-                  <span className="h-px w-14" style={{ backgroundColor: `${theme.borderColor}55` }} />
+                  <span
+                    className="h-px w-14"
+                    style={{ backgroundColor: `${theme.borderColor}55` }}
+                  />
                   <span>✦</span>
                 </div>
               </div>
 
-              {/* Center Photo + Recipient + Title + Message */}
               <div className="my-auto flex flex-col items-center justify-center space-y-5 py-3">
                 {greeting.imageDataUrl && (
                   <div
@@ -443,7 +460,6 @@ export const GreetingView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Bottom Signature */}
               <div
                 className="pt-4 border-t space-y-1"
                 style={{ borderColor: `${theme.borderColor}30` }}
@@ -462,7 +478,6 @@ export const GreetingView: React.FC = () => {
 
       {/* BELOW THE FOLD ONLY: Create CTA, Occasion Quick-Links & Ecosystem Backlinks */}
       <main className="mx-auto w-full max-w-md px-4 pt-6 pb-10 space-y-5">
-        {/* Viral Create-Your-Own CTA + Occasion Quick-Links */}
         <section className="rounded-3xl border border-[#E2D7C5] bg-[#FAF6F0] p-5 text-center space-y-4 shadow-xs">
           <p className="text-base font-bold text-[#2C221E]">
             Send a warm 9:16 greeting to someone special
@@ -497,7 +512,6 @@ export const GreetingView: React.FC = () => {
           </div>
         </section>
 
-        {/* Hornbill AI Studio & Dominion Ecosystem Backlinks */}
         <footer className="rounded-3xl border border-[#E2D7C5] bg-[#FAF6F0]/80 p-4 text-center space-y-2.5">
           <p className="text-xs font-bold uppercase tracking-wider text-[#786B63]">
             More from Hornbill AI Studio

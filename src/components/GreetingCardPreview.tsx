@@ -1,10 +1,9 @@
-﻿import React from 'react';
-import { THEMES } from '../config/themes';
-import type { ThemeId } from '../types/greeting';
+import React from 'react';
+import { THEMES, ThemeId } from '../config/themes';
 import { ThemeArtwork } from './ThemeArtwork';
 
 export interface GreetingCardPreviewProps {
-  mode: string;
+  mode: 'quickMaker' | 'upload916';
   themeId: ThemeId;
   recipient: string;
   title: string;
@@ -25,7 +24,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
   const theme = THEMES[themeId] || THEMES.christmas;
 
   // MODE 1: Full 9:16 Uploaded Poster Card
-  if (mode === 'upload' || mode === 'upload916') {
+  if (mode === 'upload916') {
     const hasCaption = Boolean(recipient?.trim() || message?.trim() || sender?.trim());
 
     return (
@@ -53,7 +52,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
                   color: theme.accentColor
                 }}
               >
-                <ThemeArtwork themeId={theme.id} />
+                <ThemeArtwork themeId={theme.id} variant="badge" />
               </div>
               <p className="text-lg font-extrabold text-[#1C1917]">9:16 {theme.label} Card</p>
               <p className="mt-1.5 text-sm text-[#574B44]">
@@ -86,7 +85,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
               </p>
             )}
             {sender?.trim() && (
-              <p className="pt-1 text-xs font-bold text-[#1C1917]">â€” {sender.trim()}</p>
+              <p className="pt-1 text-xs font-bold text-[#1C1917]">— {sender.trim()}</p>
             )}
           </div>
         )}
@@ -129,7 +128,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
             {theme.label}
           </span>
           <div className="w-full flex justify-center">
-            <ThemeArtwork themeId={theme.id} />
+            <ThemeArtwork themeId={theme.id} variant="header" />
           </div>
         </div>
 
