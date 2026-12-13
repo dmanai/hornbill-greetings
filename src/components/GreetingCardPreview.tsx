@@ -12,6 +12,7 @@ export interface GreetingCardPreviewProps {
   senderName: string;
   imageDataUrl?: string | null;
   showBadges?: boolean;
+  onUploadClick?: () => void;
 }
 
 export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
@@ -23,6 +24,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
   senderName,
   imageDataUrl,
   showBadges = true,
+  onUploadClick,
 }) => {
   const theme = THEMES[themeId] || THEMES.christmas;
   const isUploadMode = mode === 'card916' || mode === 'upload916' || mode === 'upload';
@@ -50,7 +52,20 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
+              <div
+                role={onUploadClick ? 'button' : undefined}
+                tabIndex={onUploadClick ? 0 : undefined}
+                onClick={onUploadClick}
+                onKeyDown={(e) => {
+                  if (onUploadClick && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onUploadClick();
+                  }
+                }}
+                className={`flex h-full w-full flex-col items-center justify-center p-6 text-center ${
+                  onUploadClick ? 'cursor-pointer hover:bg-[#EFE9DF]/70 transition-colors' : ''
+                }`}
+              >
                 <div
                   className="mb-4 flex h-16 w-24 items-center justify-center rounded-2xl border px-2"
                   style={{
@@ -64,7 +79,9 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
                   9:16 {theme.label} Card
                 </p>
                 <p className="mt-1.5 text-sm text-[#574B44]">
-                  Upload your vertical 9:16 card image to preview it full-screen.
+                  {onUploadClick
+                    ? 'Tap here or use "Choose 9:16 Card Image" below to upload.'
+                    : 'Upload your vertical 9:16 card image to preview it full-screen.'}
                 </p>
               </div>
             )}

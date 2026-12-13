@@ -166,11 +166,23 @@ export function CreatorStudio() {
             senderName={senderName}
             imageDataUrl={imageDataUrl}
             showBadges
+            onUploadClick={
+              mode === 'card916' ? () => fileInputRef.current?.click() : undefined
+            }
           />
         </section>
 
         {/* BOTTOM SECTION: All Edits Stacked Below */}
         <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="hidden"
+            id="greeting-photo-upload"
+          />
+
           {/* 1. Mode Switcher */}
           <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
             <h2 className="text-base font-bold text-[#1C1917]">1. Choose Card Style</h2>
@@ -203,6 +215,54 @@ export function CreatorStudio() {
               </button>
             </div>
           </section>
+
+          {/* Prominent 9:16 Upload Box immediately below Mode Switcher when Upload 9:16 Card is selected */}
+          {mode === 'card916' && (
+            <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border-2 border-[#B45309]/40 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#1C1917]">
+                  Upload 9:16 Card Image
+                </h2>
+                <span className="text-sm font-medium text-[#57534E]">Max 150 KB</span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <label
+                  htmlFor="greeting-photo-upload"
+                  className="flex-1 min-w-[200px] min-h-[48px] px-4 py-2 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-[#FAF7F2] font-semibold text-base flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {compressing ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>Compressing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ImagePlus className="w-5 h-5" />
+                      <span>{imageDataUrl ? 'Change Image' : 'Choose 9:16 Card Image'}</span>
+                    </>
+                  )}
+                </label>
+
+                {imageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="min-h-[48px] px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#991B1B] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Remove</span>
+                  </button>
+                )}
+              </div>
+
+              {compressedKb !== null && (
+                <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#ECFDF5] border border-[#15803D]/30 text-sm font-semibold text-[#15803D]">
+                  Image ready ({compressedKb} KB)
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 2. 5 Dedicated Themes (Always visible) */}
           <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
@@ -239,60 +299,53 @@ export function CreatorStudio() {
             </div>
           </section>
 
-          {/* 3. Client-Side Image Upload & Compression */}
-          <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#1C1917]">
-                {mode === 'card916' ? '3. Upload 9:16 Card Image' : '3. Add Photo (Optional)'}
-              </h2>
-              <span className="text-sm font-medium text-[#57534E]">Max 150 KB</span>
-            </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-              id="greeting-photo-upload"
-            />
-
-            <div className="flex flex-wrap gap-2">
-              <label
-                htmlFor="greeting-photo-upload"
-                className="flex-1 min-w-[180px] min-h-[48px] px-4 py-2 rounded-xl bg-[#F3ECE1] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#1C1917] font-semibold text-base flex items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                {compressing ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin text-[#B45309]" />
-                    <span>Compressing...</span>
-                  </>
-                ) : (
-                  <>
-                    <ImagePlus className="w-5 h-5 text-[#B45309]" />
-                    <span>{imageDataUrl ? 'Change Photo' : 'Choose Photo'}</span>
-                  </>
-                )}
-              </label>
-
-              {imageDataUrl && (
-                <button
-                  type="button"
-                  onClick={handleRemovePhoto}
-                  className="min-h-[48px] px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#991B1B] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Remove Photo</span>
-                </button>
-              )}
-            </div>
-
-            {compressedKb !== null && (
-              <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#ECFDF5] border border-[#15803D]/30 text-sm font-semibold text-[#15803D]">
-                Compressed: {compressedKb} KB - Ready
+          {/* 3. Client-Side Image Upload & Compression (Quick Card Maker) */}
+          {mode === 'quick' && (
+            <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#1C1917]">
+                  3. Add Photo (Optional)
+                </h2>
+                <span className="text-sm font-medium text-[#57534E]">Max 150 KB</span>
               </div>
-            )}
-          </section>
+
+              <div className="flex flex-wrap gap-2">
+                <label
+                  htmlFor="greeting-photo-upload"
+                  className="flex-1 min-w-[180px] min-h-[48px] px-4 py-2 rounded-xl bg-[#F3ECE1] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#1C1917] font-semibold text-base flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {compressing ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-[#B45309]" />
+                      <span>Compressing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ImagePlus className="w-5 h-5 text-[#B45309]" />
+                      <span>{imageDataUrl ? 'Change Image' : 'Choose Photo'}</span>
+                    </>
+                  )}
+                </label>
+
+                {imageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="min-h-[48px] px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#991B1B] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Remove</span>
+                  </button>
+                )}
+              </div>
+
+              {compressedKb !== null && (
+                <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#ECFDF5] border border-[#15803D]/30 text-sm font-semibold text-[#15803D]">
+                  Image ready ({compressedKb} KB)
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 4. Greeting Inputs (All Optional) */}
           <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-4">
