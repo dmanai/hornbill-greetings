@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
+import { IntroThemeArtwork } from '../components/IntroThemeArtwork';
 
 type ThemeId = 'christmas' | 'newyear' | 'birthday' | 'anniversary' | 'rip';
 
@@ -268,7 +269,7 @@ export const GreetingView: React.FC = () => {
       {showIntro && (
         <div
           onClick={() => setShowIntro(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAF7F2]/95 p-5 backdrop-blur-sm cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAF7F2]/95 p-4 backdrop-blur-sm cursor-pointer"
         >
           <div
             className="w-full max-w-sm rounded-3xl p-2 shadow-2xl transition-transform duration-500"
@@ -278,21 +279,46 @@ export const GreetingView: React.FC = () => {
             }}
           >
             <div
-              className="rounded-2xl px-6 py-8 text-center space-y-5"
+              className="relative overflow-hidden rounded-2xl px-6 py-7 text-center space-y-5"
               style={{
                 border: `1.5px solid ${theme.secondaryBorder}66`,
-                background: `linear-gradient(180deg, ${theme.cardBg}, #EFE9DF)`
+                background: `linear-gradient(165deg, ${theme.cardBg} 0%, ${theme.badgeBg}66 52%, #EFE9DF 100%)`
               }}
             >
+              {/* Subtle Corner Flourishes */}
               <span
-                className="inline-block rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider"
-                style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2.5 left-2.5 h-5 w-5 rounded-tl-lg border-t-2 border-l-2"
+                style={{ borderColor: `${theme.secondaryBorder}66` }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2.5 right-2.5 h-5 w-5 rounded-tr-lg border-t-2 border-r-2"
+                style={{ borderColor: `${theme.secondaryBorder}66` }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 left-2.5 h-5 w-5 rounded-bl-lg border-b-2 border-l-2"
+                style={{ borderColor: `${theme.secondaryBorder}66` }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 right-2.5 h-5 w-5 rounded-br-lg border-b-2 border-r-2"
+                style={{ borderColor: `${theme.secondaryBorder}66` }}
+              />
+
+              <IntroThemeArtwork themeId={theme.id} position="top" />
+
+              <h2
+                className="font-serif text-4xl sm:text-5xl font-extrabold leading-tight tracking-tight break-words"
+                style={{
+                  fontFamily: "'Playfair Display', Georgia, serif",
+                  color: theme.isRip ? '#2C221E' : theme.borderColor
+                }}
               >
-                {theme.label}
-              </span>
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
                 {theme.defaultTitle}
               </h2>
+
               <div className="space-y-1.5 pt-1">
                 <p className="text-sm font-medium text-[#786B63]">
                   {theme.closingLabel}
@@ -309,6 +335,7 @@ export const GreetingView: React.FC = () => {
                   {displaySender}
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={(e) => {
@@ -320,6 +347,8 @@ export const GreetingView: React.FC = () => {
               >
                 {theme.isRip ? 'Tap to View Tribute' : 'Tap to View Message'} →
               </button>
+
+              <IntroThemeArtwork themeId={theme.id} position="bottom" />
             </div>
           </div>
         </div>
