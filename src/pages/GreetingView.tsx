@@ -293,10 +293,22 @@ export const GreetingView: React.FC = () => {
               <h2 className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
                 {theme.defaultTitle}
               </h2>
-              <p className="text-base font-semibold text-[#574B44]">
-                {theme.closingLabel}{' '}
-                <span className="font-bold text-[#1C1917]">{displaySender}</span>
-              </p>
+              <div className="space-y-1.5 pt-1">
+                <p className="text-sm font-medium text-[#786B63]">
+                  {theme.closingLabel}
+                </p>
+                <div className="flex items-center justify-center gap-2.5 text-[#D97706]">
+                  <span className="h-px w-8 bg-[#D97706]/50" />
+                  <span className="text-xs">✦</span>
+                  <span className="h-px w-8 bg-[#D97706]/50" />
+                </div>
+                <p
+                  className="font-serif italic text-2xl sm:text-3xl font-bold text-[#1C1917] leading-snug break-words"
+                  style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                >
+                  {displaySender}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={(e) => {

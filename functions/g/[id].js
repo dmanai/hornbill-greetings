@@ -54,6 +54,7 @@ export async function onRequestGet(context) {
   let recipient = '';
   let sender = '';
   let message = '';
+  let hasUploadedImage = false;
 
   try {
     const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -75,6 +76,8 @@ export async function onRequestGet(context) {
       recipient = fields.recipientName?.stringValue || fields.recipient?.stringValue || '';
       sender = fields.senderName?.stringValue || fields.sender?.stringValue || '';
       message = fields.message?.stringValue || '';
+      const rawImg = fields.imageDataUrl?.stringValue || '';
+      hasUploadedImage = /^data:image\/(jpeg|jpg|png);base64,/i.test(rawImg);
     }
   } catch (_) {
     // Use theme defaults
@@ -84,6 +87,11 @@ export async function onRequestGet(context) {
   const ogTitle = 'Hornbillaistudio';
   const ogDescription = 'Digital Greetings';
   const ogImageUrl = `${url.origin}/og/${encodeURIComponent(id)}?t=${encodeURIComponent(themeKey)}`;
+  const dimensionMeta = hasUploadedImage
+    ? ''
+    : `
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />`;
 
   const metaTags = `
     <meta property="og:type" content="website" />
@@ -92,10 +100,7 @@ export async function onRequestGet(context) {
     <meta property="og:title" content="${escapeAttr(ogTitle)}" />
     <meta property="og:description" content="${escapeAttr(ogDescription)}" />
     <meta property="og:image" content="${escapeAttr(ogImageUrl)}" />
-    <meta property="og:image:secure_url" content="${escapeAttr(ogImageUrl)}" />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:secure_url" content="${escapeAttr(ogImageUrl)}" />${dimensionMeta}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeAttr(ogTitle)}" />
     <meta name="twitter:description" content="${escapeAttr(ogDescription)}" />

@@ -54,6 +54,7 @@ export async function onRequestGet(context) {
           status: 200,
           headers: {
             'Content-Type': contentType,
+            'Content-Length': String(bytes.byteLength),
             'Cache-Control': 'public, max-age=3600, s-maxage=3600'
           }
         });
@@ -66,10 +67,12 @@ export async function onRequestGet(context) {
   // Stream real 1200x630 static PNG directly with 200 OK (never a 302 redirect)
   const fallbackUrl = new URL(`/og/${themeKey}.png`, url.origin);
   const assetRes = await env.ASSETS.fetch(new Request(fallbackUrl));
-  return new Response(assetRes.body, {
+  const pngBuffer = await assetRes.arrayBuffer();
+  return new Response(pngBuffer, {
     status: 200,
     headers: {
       'Content-Type': 'image/png',
+      'Content-Length': String(pngBuffer.byteLength),
       'Cache-Control': 'public, max-age=3600, s-maxage=3600'
     }
   });

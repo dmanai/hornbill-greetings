@@ -141,10 +141,10 @@ export function CreatorStudio() {
         <div className="flex items-center justify-between gap-2">
           <div>
             <h1 className="font-display text-2xl font-bold text-[#1C1917] leading-tight">
-              Hornbill Digital Greetings
+              Hornbillaistudio
             </h1>
-            <p className="text-sm text-[#57534E]">
-              Free WhatsApp greeting cards
+            <p className="text-base font-semibold text-[#57534E]">
+              Digital Greetings
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3ECE1] border border-[#D6CFC4] text-sm font-semibold text-[#B45309]">
