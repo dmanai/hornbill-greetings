@@ -362,7 +362,15 @@ export async function onRequestGet(context) {
       }
     });
   } catch (_) {
-    // Guaranteed fallback to static 1200x630 theme PNG so WhatsApp always shows a card image
-    return Response.redirect(`${url.origin}/og/${themeKey}.png`, 302);
+    // Stream static 1200x630 theme PNG directly with 200 OK (no 302 redirect, which WhatsApp drops)
+    const fallbackUrl = new URL(`/og/${themeKey}.png`, url.origin);
+    const assetRes = await env.ASSETS.fetch(new Request(fallbackUrl));
+    return new Response(assetRes.body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600'
+      }
+    });
   }
 }

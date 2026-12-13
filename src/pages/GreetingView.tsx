@@ -247,7 +247,7 @@ export const GreetingView: React.FC = () => {
   const displaySender = greeting.sender?.trim() || 'Our Family';
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#FAF7F2] text-[#1C1917] px-4 py-5">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#FAF7F2] text-[#1C1917]">
       {/* 3D Pop-Up Flash Card Intro */}
       {showIntro && (
         <div
@@ -297,28 +297,27 @@ export const GreetingView: React.FC = () => {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-md space-y-5">
-        {/* Replay 3D Intro Top Pill */}
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => setShowIntro(true)}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#E2D7C5] bg-[#FAF6F0] px-4 py-2 text-sm font-bold text-[#2C221E] shadow-xs hover:bg-[#F3ECE1] transition"
-          >
-            <span>↻</span>
-            <span>Replay 3D Intro</span>
-          </button>
-        </div>
-
+      {/* ABOVE THE FOLD: Full-Screen 9:16 Card ONLY (fills entire mobile viewport) */}
+      <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-3">
         {/* Full 9:16 Portrait Greeting Card */}
         {greeting.mode === 'upload916' && greeting.imageDataUrl ? (
           <article
-            className="mx-auto flex w-full max-w-[360px] flex-col overflow-hidden rounded-3xl shadow-lg aspect-[9/16]"
+            className="relative mx-auto flex w-full max-w-[430px] h-[calc(100dvh-24px)] max-h-[840px] flex-col overflow-hidden rounded-3xl shadow-xl aspect-[9/16]"
             style={{
               backgroundColor: theme.cardBg,
               border: `3px solid ${theme.borderColor}`
             }}
           >
+            <button
+              type="button"
+              onClick={() => setShowIntro(true)}
+              aria-label="Replay 3D Intro"
+              className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-[#E2D7C5]/80 bg-[#FAF6F0]/90 px-3 py-1.5 text-xs font-bold text-[#2C221E] shadow-sm backdrop-blur-xs hover:bg-[#F3ECE1] transition"
+            >
+              <span>↻</span>
+              <span>3D</span>
+            </button>
+
             <div className="relative flex-1 w-full overflow-hidden bg-[#F3ECE1]">
               <img
                 src={greeting.imageDataUrl}
@@ -356,41 +355,51 @@ export const GreetingView: React.FC = () => {
           </article>
         ) : (
           <article
-            className="mx-auto flex w-full max-w-[360px] flex-col justify-between overflow-hidden rounded-3xl p-4 shadow-lg aspect-[9/16]"
+            className="relative mx-auto flex w-full max-w-[430px] h-[calc(100dvh-24px)] max-h-[840px] flex-col justify-between overflow-hidden rounded-3xl p-3.5 shadow-xl aspect-[9/16]"
             style={{
               backgroundColor: theme.cardBg,
               border: `3px solid ${theme.borderColor}`
             }}
           >
+            <button
+              type="button"
+              onClick={() => setShowIntro(true)}
+              aria-label="Replay 3D Intro"
+              className="absolute top-5 right-5 z-10 inline-flex items-center gap-1 rounded-full border border-[#E2D7C5] bg-[#FAF6F0]/90 px-3 py-1.5 text-xs font-bold text-[#2C221E] shadow-xs backdrop-blur-xs hover:bg-[#F3ECE1] transition"
+            >
+              <span>↻</span>
+              <span>3D</span>
+            </button>
+
             <div
-              className="flex h-full w-full flex-col justify-between rounded-2xl px-5 py-6 text-center"
+              className="flex h-full w-full flex-col justify-between rounded-2xl px-6 py-8 text-center"
               style={{
                 border: `1.5px solid ${theme.secondaryBorder}55`,
                 background: `linear-gradient(180deg, ${theme.cardBg} 0%, #FAF6F0 100%)`
               }}
             >
               {/* Top Theme Pill & Ornament */}
-              <div className="flex flex-col items-center space-y-2.5">
+              <div className="flex flex-col items-center space-y-3 pt-2">
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider"
+                  className="inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-wider"
                   style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
                 >
                   {theme.label}
                 </span>
-                <div className="flex items-center justify-center gap-3 text-lg" style={{ color: theme.accentColor }}>
+                <div className="flex items-center justify-center gap-3 text-xl" style={{ color: theme.accentColor }}>
                   <span>✦</span>
-                  <span className="h-px w-12" style={{ backgroundColor: `${theme.borderColor}55` }} />
+                  <span className="h-px w-14" style={{ backgroundColor: `${theme.borderColor}55` }} />
                   <span>★</span>
-                  <span className="h-px w-12" style={{ backgroundColor: `${theme.borderColor}55` }} />
+                  <span className="h-px w-14" style={{ backgroundColor: `${theme.borderColor}55` }} />
                   <span>✦</span>
                 </div>
               </div>
 
               {/* Center Photo + Recipient + Title + Message */}
-              <div className="my-auto flex flex-col items-center justify-center space-y-3.5 py-2">
+              <div className="my-auto flex flex-col items-center justify-center space-y-5 py-3">
                 {greeting.imageDataUrl && (
                   <div
-                    className="h-36 w-36 overflow-hidden rounded-2xl border-2 shadow-sm"
+                    className="h-40 w-40 overflow-hidden rounded-2xl border-2 shadow-sm"
                     style={{ borderColor: theme.borderColor }}
                   >
                     <img
@@ -410,14 +419,14 @@ export const GreetingView: React.FC = () => {
                     : `For ${displayRecipient}`}
                 </p>
 
-                <h1 className="text-3xl font-extrabold tracking-tight text-[#1C1917] leading-tight">
+                <h1 className="text-4xl font-extrabold tracking-tight text-[#1C1917] leading-tight">
                   {displayTitle}
                 </h1>
 
                 <div
-                  className="w-full rounded-2xl px-4 py-4"
+                  className="w-full rounded-2xl px-5 py-5"
                   style={{
-                    backgroundColor: 'rgba(255, 253, 249, 0.85)',
+                    backgroundColor: 'rgba(255, 253, 249, 0.9)',
                     border: `1px solid ${theme.borderColor}28`
                   }}
                 >
@@ -429,20 +438,23 @@ export const GreetingView: React.FC = () => {
 
               {/* Bottom Signature */}
               <div
-                className="pt-3 border-t space-y-1"
+                className="pt-4 border-t space-y-1"
                 style={{ borderColor: `${theme.borderColor}30` }}
               >
                 <p className="text-xs font-semibold text-[#786B63]">
                   {theme.closingLabel}
                 </p>
-                <p className="text-base font-extrabold text-[#1C1917]">
+                <p className="text-lg font-extrabold text-[#1C1917]">
                   {displaySender}
                 </p>
               </div>
             </div>
           </article>
         )}
+      </section>
 
+      {/* BELOW THE FOLD ONLY: Create CTA, Occasion Quick-Links & Ecosystem Backlinks */}
+      <main className="mx-auto w-full max-w-md px-4 pt-6 pb-10 space-y-5">
         {/* Viral Create-Your-Own CTA + Occasion Quick-Links */}
         <section className="rounded-3xl border border-[#E2D7C5] bg-[#FAF6F0] p-5 text-center space-y-4 shadow-xs">
           <p className="text-base font-bold text-[#2C221E]">
