@@ -30,13 +30,10 @@ export function WhatsAppShareModal({
   const theme = THEMES[greeting.themeId];
   const shareUrl = `${window.location.origin}/g/${greeting.id}?t=${greeting.themeId}`;
 
-  const line1 = theme.isMemorial
-    ? `In Loving Memory - ${greeting.recipientName}`
-    : `${theme.shareLinePrefix} - For ${greeting.recipientName}`;
-  const line2 = 'Open your card here:';
-  const line3 = shareUrl;
+  const line1 = greeting.title.trim() || theme.defaultTitle;
+  const line2 = shareUrl;
 
-  const whatsappText = `${line1}\n${line2}\n${line3}`;
+  const whatsappText = `${line1}\n${line2}`;
   const whatsappHref = buildWhatsAppShareUrl(phone, whatsappText);
   const normalizedDigits = normalizeWhatsAppDigits(phone);
 
@@ -116,9 +113,8 @@ export function WhatsAppShareModal({
             </div>
             <div className="p-3 space-y-1 text-base text-[#1C1917] break-words">
               <p className="font-semibold">{line1}</p>
-              <p className="text-[#57534E]">{line2}</p>
               <p className="text-sm font-medium underline break-all" style={{ color: '#15803D' }}>
-                {line3}
+                {line2}
               </p>
             </div>
           </div>

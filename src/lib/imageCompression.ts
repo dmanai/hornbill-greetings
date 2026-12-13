@@ -33,14 +33,6 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   });
 }
 
-function supportsWebP(canvas: HTMLCanvasElement): boolean {
-  try {
-    return canvas.toDataURL('image/webp', 0.8).startsWith('data:image/webp');
-  } catch {
-    return false;
-  }
-}
-
 export async function compressGreetingImage(
   file: File,
   mode: StudioMode
@@ -63,7 +55,8 @@ export async function compressGreetingImage(
     throw new Error('Canvas 2D context is unavailable in this browser.');
   }
 
-  const mimeType = supportsWebP(canvas) ? 'image/webp' : 'image/jpeg';
+  // Always output JPEG so WhatsApp's crawler renders uploaded 9:16 cards natively
+  const mimeType = 'image/jpeg';
 
   let currentW = width;
   let currentH = height;

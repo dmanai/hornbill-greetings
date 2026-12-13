@@ -80,24 +80,14 @@ export async function onRequestGet(context) {
     // Use theme defaults
   }
 
-  const themeMeta = THEME_DEFAULTS[themeKey] || THEME_DEFAULTS.christmas;
-  const displayTitle = title || themeMeta.title;
-  const displayRecipient = recipient || (themeKey === 'rip' ? 'Beloved Soul' : 'You');
-
-  const ogTitle =
-    themeKey === 'rip'
-      ? `In Loving Memory - ${displayRecipient}`
-      : `${displayTitle} - For ${displayRecipient}`;
-
-  const rawDesc = message || themeMeta.message;
-  const senderSuffix = sender ? ` — From ${sender}` : '';
-  const ogDescription = `${rawDesc}${senderSuffix}`.slice(0, 180);
-
+  const ogSiteName = 'Hornbillaistudio';
+  const ogTitle = 'Hornbillaistudio';
+  const ogDescription = 'Digital Greetings';
   const ogImageUrl = `${url.origin}/og/${encodeURIComponent(id)}?t=${encodeURIComponent(themeKey)}`;
 
   const metaTags = `
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Hornbill Digital Greetings" />
+    <meta property="og:site_name" content="${escapeAttr(ogSiteName)}" />
     <meta property="og:url" content="${escapeAttr(url.href)}" />
     <meta property="og:title" content="${escapeAttr(ogTitle)}" />
     <meta property="og:description" content="${escapeAttr(ogDescription)}" />
