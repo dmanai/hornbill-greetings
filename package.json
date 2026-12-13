@@ -10,6 +10,7 @@
     "generate:og": "node scripts/generate-og-images.mjs"
   },
   "dependencies": {
+    "@cloudflare/pages-plugin-vercel-og": "^0.1.2",
     "firebase": "^11.4.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
