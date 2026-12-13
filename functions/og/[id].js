@@ -6,7 +6,6 @@ const THEMES = {
     vibe: "Season's Greetings",
     cardBg: '#FFFDF9',
     ogBgFrom: '#F7FAF7',
-    ogBgTo: '#EFE9DF',
     borderColor: '#15803D',
     secondaryBorder: '#991B1B',
     accentColor: '#15803D',
@@ -22,7 +21,6 @@ const THEMES = {
     vibe: 'Cheers to a Bright New Year',
     cardBg: '#FFFDF7',
     ogBgFrom: '#FFF9EC',
-    ogBgTo: '#F7E7C4',
     borderColor: '#B45309',
     secondaryBorder: '#D97706',
     accentColor: '#B45309',
@@ -38,7 +36,6 @@ const THEMES = {
     vibe: 'A Special Birthday Wish',
     cardBg: '#FFFDF8',
     ogBgFrom: '#FFF6ED',
-    ogBgTo: '#FDE4C8',
     borderColor: '#C2410C',
     secondaryBorder: '#D97706',
     accentColor: '#C2410C',
@@ -54,7 +51,6 @@ const THEMES = {
     vibe: 'Celebrating Love & Togetherness',
     cardBg: '#FFFBF9',
     ogBgFrom: '#FDF2F4',
-    ogBgTo: '#F8DFE4',
     borderColor: '#881337',
     secondaryBorder: '#B45309',
     accentColor: '#881337',
@@ -70,7 +66,6 @@ const THEMES = {
     vibe: 'In Peaceful Remembrance',
     cardBg: '#FAF8F5',
     ogBgFrom: '#FAF8F5',
-    ogBgTo: '#EAE4DC',
     borderColor: '#78716C',
     secondaryBorder: '#92400E',
     accentColor: '#57534E',
@@ -129,13 +124,12 @@ export async function onRequestGet(context) {
         sender = fields.sender?.stringValue || '';
         message = fields.message?.stringValue || '';
         const rawImg = fields.imageDataUrl?.stringValue || '';
-        // Satori renders JPEG and PNG data URIs reliably
         if (rawImg.startsWith('data:image/jpeg') || rawImg.startsWith('data:image/png')) {
           imageDataUrl = rawImg;
         }
       }
     } catch (_) {
-      // Use default theme card if lookup fails
+      // Use theme defaults
     }
   }
 
@@ -149,229 +143,226 @@ export async function onRequestGet(context) {
     ? `In Loving Memory Of ${displayRecipient}`
     : `For ${displayRecipient}`;
 
-  const photoColumn = imageDataUrl
-    ? [
-        h(
-          'div',
-          {
-            display: 'flex',
-            width: '360px',
-            height: '100%',
-            borderRadius: '22px',
-            overflow: 'hidden',
-            border: `4px solid ${theme.borderColor}`,
-            backgroundColor: '#FAF6F0',
-            flexShrink: 0
-          },
-          [
-            {
-              type: 'img',
-              props: {
-                src: imageDataUrl,
-                style: {
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover'
-                }
-              }
-            }
-          ]
-        )
-      ]
-    : [];
-
-  const cardTree = h(
-    'div',
-    {
-      display: 'flex',
-      width: '1200px',
-      height: '630px',
-      backgroundColor: '#FAF7F2',
-      padding: '32px'
-    },
-    [
-      // Outer Card Container
-      h(
-        'div',
-        {
-          display: 'flex',
-          flexDirection: 'row',
-          width: '100%',
-          height: '100%',
-          backgroundColor: theme.cardBg,
-          borderRadius: '34px',
-          border: `8px solid ${theme.borderColor}`,
-          padding: '22px',
-          gap: '28px'
-        },
-        [
-          ...photoColumn,
-          // Inner Framed Card Content
+  try {
+    const photoColumn = imageDataUrl
+      ? [
           h(
             'div',
             {
               display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              flex: 1,
+              width: '350px',
               height: '100%',
               borderRadius: '22px',
-              border: `3px solid ${theme.secondaryBorder}`,
-              backgroundColor: theme.ogBgFrom,
-              padding: '34px 40px'
+              overflow: 'hidden',
+              border: `4px solid ${theme.borderColor}`,
+              backgroundColor: '#FAF6F0',
+              marginRight: '26px'
             },
             [
-              // Top Row: Theme Badge + Vibe Subtitle
-              h(
-                'div',
-                {
-                  display: 'flex',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  width: '100%'
-                },
-                [
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      alignItems: 'center',
-                      backgroundColor: theme.badgeBg,
-                      color: theme.badgeText,
-                      fontSize: '22px',
-                      fontWeight: 700,
-                      padding: '10px 24px',
-                      borderRadius: '999px'
-                    },
-                    theme.label
-                  ),
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      fontSize: '20px',
-                      fontWeight: 700,
-                      color: '#786B63',
-                      textTransform: 'uppercase',
-                      letterSpacing: '1.5px'
-                    },
-                    theme.vibe
-                  )
-                ]
-              ),
-
-              // Middle Content: Recipient, Big Headline, Message
-              h(
-                'div',
-                {
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px'
-                },
-                [
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      fontSize: '28px',
-                      fontWeight: 700,
-                      color: theme.accentColor
-                    },
-                    recipientLine
-                  ),
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      fontSize: imageDataUrl ? '46px' : '56px',
-                      fontWeight: 800,
-                      color: '#1C1917',
-                      lineHeight: 1.15
-                    },
-                    displayTitle
-                  ),
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      fontSize: '25px',
-                      fontWeight: 500,
-                      color: '#2C221E',
-                      lineHeight: 1.4
-                    },
-                    displayMessage
-                  )
-                ]
-              ),
-
-              // Bottom Footer: Sender Signature + Brand Pill
-              h(
-                'div',
-                {
-                  display: 'flex',
-                  flexDirection: 'row',
-                  alignItems: 'flex-end',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                  borderTop: `2px solid ${theme.borderColor}`,
-                  paddingTop: '18px'
-                },
-                [
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px'
-                    },
-                    [
-                      h(
-                        'div',
-                        {
-                          display: 'flex',
-                          fontSize: '18px',
-                          fontWeight: 600,
-                          color: '#786B63'
-                        },
-                        theme.closing
-                      ),
-                      h(
-                        'div',
-                        {
-                          display: 'flex',
-                          fontSize: '26px',
-                          fontWeight: 800,
-                          color: '#1C1917'
-                        },
-                        displaySender
-                      )
-                    ]
-                  ),
-                  h(
-                    'div',
-                    {
-                      display: 'flex',
-                      fontSize: '20px',
-                      fontWeight: 700,
-                      color: theme.borderColor
-                    },
-                    'greet.hornbillaistudio.in'
-                  )
-                ]
-              )
+              {
+                type: 'img',
+                props: {
+                  src: imageDataUrl,
+                  width: 350,
+                  height: 522,
+                  style: {
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover'
+                  }
+                }
+              }
             ]
           )
         ]
-      )
-    ]
-  );
+      : [];
 
-  return new ImageResponse(cardTree, {
-    width: 1200,
-    height: 630,
-    headers: {
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600'
-    }
-  });
+    const cardTree = h(
+      'div',
+      {
+        display: 'flex',
+        width: '1200px',
+        height: '630px',
+        backgroundColor: '#FAF7F2',
+        padding: '32px'
+      },
+      [
+        h(
+          'div',
+          {
+            display: 'flex',
+            flexDirection: 'row',
+            width: '100%',
+            height: '100%',
+            backgroundColor: theme.cardBg,
+            borderRadius: '32px',
+            border: `8px solid ${theme.borderColor}`,
+            padding: '22px'
+          },
+          [
+            ...photoColumn,
+            h(
+              'div',
+              {
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                flex: 1,
+                height: '100%',
+                borderRadius: '22px',
+                border: `3px solid ${theme.secondaryBorder}`,
+                backgroundColor: theme.ogBgFrom,
+                padding: '34px 40px'
+              },
+              [
+                h(
+                  'div',
+                  {
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%'
+                  },
+                  [
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        backgroundColor: theme.badgeBg,
+                        color: theme.badgeText,
+                        fontSize: '22px',
+                        fontWeight: 700,
+                        padding: '10px 24px',
+                        borderRadius: '999px'
+                      },
+                      theme.label
+                    ),
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        fontSize: '20px',
+                        fontWeight: 700,
+                        color: '#786B63'
+                      },
+                      theme.vibe
+                    )
+                  ]
+                ),
+                h(
+                  'div',
+                  {
+                    display: 'flex',
+                    flexDirection: 'column'
+                  },
+                  [
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        fontSize: '28px',
+                        fontWeight: 700,
+                        color: theme.accentColor,
+                        marginBottom: '12px'
+                      },
+                      recipientLine
+                    ),
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        fontSize: imageDataUrl ? '44px' : '54px',
+                        fontWeight: 800,
+                        color: '#1C1917',
+                        lineHeight: 1.15,
+                        marginBottom: '14px'
+                      },
+                      displayTitle
+                    ),
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        fontSize: '25px',
+                        fontWeight: 500,
+                        color: '#2C221E',
+                        lineHeight: 1.4
+                      },
+                      displayMessage
+                    )
+                  ]
+                ),
+                h(
+                  'div',
+                  {
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'flex-end',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    borderTop: `2px solid ${theme.borderColor}`,
+                    paddingTop: '18px'
+                  },
+                  [
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        flexDirection: 'column'
+                      },
+                      [
+                        h(
+                          'div',
+                          {
+                            display: 'flex',
+                            fontSize: '18px',
+                            fontWeight: 600,
+                            color: '#786B63',
+                            marginBottom: '4px'
+                          },
+                          theme.closing
+                        ),
+                        h(
+                          'div',
+                          {
+                            display: 'flex',
+                            fontSize: '26px',
+                            fontWeight: 800,
+                            color: '#1C1917'
+                          },
+                          displaySender
+                        )
+                      ]
+                    ),
+                    h(
+                      'div',
+                      {
+                        display: 'flex',
+                        fontSize: '20px',
+                        fontWeight: 700,
+                        color: theme.borderColor
+                      },
+                      'greet.hornbillaistudio.in'
+                    )
+                  ]
+                )
+              ]
+            )
+          ]
+        )
+      ]
+    );
+
+    return new ImageResponse(cardTree, {
+      width: 1200,
+      height: 630,
+      headers: {
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600'
+      }
+    });
+  } catch (_) {
+    // Guaranteed fallback to static 1200x630 theme PNG so WhatsApp always shows a card image
+    return Response.redirect(`${url.origin}/og/${themeKey}.png`, 302);
+  }
 }

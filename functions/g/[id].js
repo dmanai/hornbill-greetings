@@ -40,8 +40,9 @@ export async function onRequestGet(context) {
   const id = String(params.id || '').trim();
   const queryTheme = (url.searchParams.get('t') || '').toLowerCase();
 
-  // Fetch the underlying SPA index.html asset so normal browsers still load the React app
-  const assetResponse = await env.ASSETS.fetch(request);
+  // Fetch root index.html directly so Cloudflare _redirects never bypasses this function
+  const indexUrl = new URL('/index.html', url.origin);
+  const assetResponse = await env.ASSETS.fetch(new Request(indexUrl, request));
   const contentType = assetResponse.headers.get('content-type') || '';
   if (!contentType.includes('text/html') || !id) {
     return assetResponse;
@@ -76,7 +77,7 @@ export async function onRequestGet(context) {
       message = fields.message?.stringValue || '';
     }
   } catch (_) {
-    // Fall back gracefully to theme defaults if Firestore is unreachable
+    // Use theme defaults
   }
 
   const themeMeta = THEME_DEFAULTS[themeKey] || THEME_DEFAULTS.christmas;
