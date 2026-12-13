@@ -100,12 +100,14 @@ const THEMES: Record<ThemeId, ThemeConfig> = {
 const THEME_LIST: ThemeConfig[] = Object.values(THEMES);
 
 interface GreetingRecord {
-  mode?: 'quick' | 'upload' | 'quickMaker' | 'upload916';
+  mode?: 'quick' | 'card916' | 'upload' | 'quickMaker' | 'upload916';
   themeId?: ThemeId;
   theme?: ThemeId;
+  recipientName?: string;
   recipient?: string;
   title?: string;
   message?: string;
+  senderName?: string;
   sender?: string;
   imageDataUrl?: string | null;
   expiresAt?: { toMillis?: () => number } | number | null;
@@ -119,15 +121,10 @@ const DEFAULT_FIREBASE_CONFIG = {
 };
 
 function getFirestoreDb() {
-  const procEnv =
-    typeof process !== 'undefined' && process.env
-      ? (process.env as Record<string, string | undefined>)
-      : {};
-
-  const apiKey = procEnv.VITE_FIREBASE_API_KEY || DEFAULT_FIREBASE_CONFIG.apiKey;
-  const authDomain = procEnv.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_FIREBASE_CONFIG.authDomain;
-  const projectId = procEnv.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_CONFIG.projectId;
-  const appId = procEnv.VITE_FIREBASE_APP_ID || DEFAULT_FIREBASE_CONFIG.appId;
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY || DEFAULT_FIREBASE_CONFIG.apiKey;
+  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_FIREBASE_CONFIG.authDomain;
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_CONFIG.projectId;
+  const appId = import.meta.env.VITE_FIREBASE_APP_ID || DEFAULT_FIREBASE_CONFIG.appId;
 
   if (!apiKey || !projectId) return null;
 
@@ -257,11 +254,13 @@ export const GreetingView: React.FC = () => {
 
   const resolvedThemeKey = (greeting.themeId || greeting.theme || queryTheme) as ThemeId;
   const theme: ThemeConfig = THEMES[resolvedThemeKey] || THEMES.christmas;
+  const rawRecipient = (greeting.recipientName || greeting.recipient || '').trim();
+  const rawSender = (greeting.senderName || greeting.sender || '').trim();
   const displayRecipient =
-    greeting.recipient?.trim() || (theme.isRip ? 'Beloved Soul' : 'Dear Friend');
+    rawRecipient || (theme.isRip ? 'Beloved Soul' : 'Dear Friend');
   const displayTitle = greeting.title?.trim() || theme.defaultTitle;
   const displayMessage = greeting.message?.trim() || theme.defaultMessage;
-  const displaySender = greeting.sender?.trim() || 'Our Family';
+  const displaySender = rawSender || 'Our Family';
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#FAF7F2] text-[#1C1917]">
@@ -316,7 +315,7 @@ export const GreetingView: React.FC = () => {
 
       {/* ABOVE THE FOLD: Full-Screen 9:16 Card ONLY (fills entire mobile viewport) */}
       <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-3">
-        {(greeting.mode === 'upload' || greeting.mode === 'upload916') && greeting.imageDataUrl ? (
+        {(greeting.mode === 'card916' || greeting.mode === 'upload' || greeting.mode === 'upload916') && greeting.imageDataUrl ? (
           <article
             className="relative mx-auto flex w-full max-w-[430px] h-[calc(100dvh-24px)] max-h-[840px] flex-col overflow-hidden rounded-3xl shadow-xl aspect-[9/16]"
             style={{
@@ -342,7 +341,7 @@ export const GreetingView: React.FC = () => {
               />
             </div>
 
-            {(greeting.recipient || greeting.message || greeting.sender) && (
+            {(rawRecipient || greeting.message || rawSender) && (
               <div
                 className="shrink-0 border-t px-5 py-4 space-y-1 text-center"
                 style={{
@@ -350,13 +349,13 @@ export const GreetingView: React.FC = () => {
                   borderColor: `${theme.borderColor}33`
                 }}
               >
-                {greeting.recipient && (
+                {rawRecipient && (
                   <p
                     className="text-xs font-extrabold uppercase tracking-wider"
                     style={{ color: theme.accentColor }}
                   >
                     {theme.isRip ? 'In Loving Memory Of ' : 'For '}
-                    {greeting.recipient}
+                    {rawRecipient}
                   </p>
                 )}
                 {greeting.message && (
@@ -364,8 +363,8 @@ export const GreetingView: React.FC = () => {
                     {greeting.message}
                   </p>
                 )}
-                {greeting.sender && (
-                  <p className="pt-1 text-xs font-bold text-[#1C1917]">— {greeting.sender}</p>
+                {rawSender && (
+                  <p className="pt-1 text-xs font-bold text-[#1C1917]">— {rawSender}</p>
                 )}
               </div>
             )}

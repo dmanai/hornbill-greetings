@@ -120,8 +120,8 @@ export async function onRequestGet(context) {
           themeKey = storedTheme;
         }
         title = fields.title?.stringValue || '';
-        recipient = fields.recipient?.stringValue || '';
-        sender = fields.sender?.stringValue || '';
+        recipient = fields.recipientName?.stringValue || fields.recipient?.stringValue || '';
+        sender = fields.senderName?.stringValue || fields.sender?.stringValue || '';
         message = fields.message?.stringValue || '';
         const rawImg = fields.imageDataUrl?.stringValue || '';
         if (rawImg.startsWith('data:image/jpeg') || rawImg.startsWith('data:image/png')) {
