@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
   const ogTitle = 'Hornbillaistudio';
   const ogDescription = 'Digital Greetings';
   const ogUrl = `${url.origin}/g/${encodeURIComponent(id)}`;
-  const ogImageUrl = `${url.origin}/og/brand-og.jpg`;
+  const ogImageUrl = `${url.origin}/og/hornbill-og-v2.jpg`;
 
   const metaTags = `
     <meta property="og:type" content="website" />
