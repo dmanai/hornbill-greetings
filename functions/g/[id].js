@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
   const ogTitle = 'Hornbillaistudio';
   const ogDescription = 'Digital Greetings';
   const ogUrl = `${url.origin}/g/${encodeURIComponent(id)}`;
-  const ogImageUrl = `${url.origin}/og/hornbill-og-v2.jpg`;
+  const ogImageUrl = `${url.origin}/og/hornbill-og-wide-v3.jpg`;
 
   const metaTags = `
     <meta property="og:type" content="website" />
@@ -31,8 +31,8 @@ export async function onRequestGet(context) {
     <meta property="og:image" content="${escapeAttr(ogImageUrl)}" />
     <meta property="og:image:secure_url" content="${escapeAttr(ogImageUrl)}" />
     <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="600" />
-    <meta property="og:image:height" content="600" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeAttr(ogTitle)}" />
     <meta name="twitter:description" content="${escapeAttr(ogDescription)}" />
