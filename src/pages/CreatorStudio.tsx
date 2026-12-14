@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ImagePlus, Loader2, MessageCircle, Sparkles, Trash2 } from 'lucide-react';
 import { GreetingCardPreview } from '../components/GreetingCardPreview';
 import { Toast, type ToastState } from '../components/Toast';
@@ -155,6 +156,14 @@ export function CreatorStudio() {
       </header>
 
       <main className="w-full max-w-md mx-auto px-4 space-y-6">
+        {/* Festive 3D Christmas Experiences Banner */}
+        <Link
+          to="/xmas"
+          className="block w-full rounded-2xl bg-gradient-to-r from-[#14532D] via-[#991B1B] to-[#B45309] p-3.5 text-center text-[#FFFDF7] font-semibold text-sm shadow-md hover:brightness-110 transition-all border border-[#FDE68A]/40"
+        >
+          🎄 New: 3D Christmas Experiences (Christmas Tree • Birth of Jesus • Individual Photo)
+        </Link>
+
         {/* TOP SECTION: Live Preview Card */}
         <section aria-label="Live Greeting Card Preview">
           <GreetingCardPreview

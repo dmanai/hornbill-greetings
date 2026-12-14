@@ -57,5 +57,85 @@ service cloud.firestore {
           )
         );
     }
+
+    match /xmas_spaces/{spaceId} {
+      allow get: if true;
+      allow list, update, delete: if false;
+
+      allow create: if request.resource.data.keys().hasAll([
+          'mode',
+          'ownerName',
+          'createdAt',
+          'unlockAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'mode',
+          'ownerName',
+          'photoDataUrl',
+          'createdAt',
+          'unlockAt'
+        ])
+        && spaceId.size() >= 4
+        && spaceId.size() <= 24
+        && request.resource.data.mode in ['tree', 'nativity', 'photoFirework']
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() >= 1
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.unlockAt is timestamp
+        && (
+          !('photoDataUrl' in request.resource.data) ||
+          request.resource.data.photoDataUrl == null ||
+          (
+            request.resource.data.photoDataUrl is string &&
+            request.resource.data.photoDataUrl.size() < 266240
+          )
+        );
+
+      match /wishes/{wishId} {
+        allow get, list: if true;
+        allow update, delete: if false;
+
+        allow create: if request.resource.data.keys().hasAll([
+            'sender',
+            'anonymous',
+            'charmId',
+            'message',
+            'yNorm',
+            'angle',
+            'pos3D',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'sender',
+            'anonymous',
+            'charmId',
+            'message',
+            'yNorm',
+            'angle',
+            'pos3D',
+            'createdAt'
+          ])
+          && request.resource.data.sender is string
+          && request.resource.data.sender.size() >= 1
+          && request.resource.data.sender.size() <= 60
+          && request.resource.data.anonymous is bool
+          && request.resource.data.charmId is string
+          && request.resource.data.charmId.size() >= 1
+          && request.resource.data.charmId.size() <= 40
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 1
+          && request.resource.data.message.size() <= 240
+          && request.resource.data.yNorm is number
+          && request.resource.data.angle is number
+          && request.resource.data.pos3D is map
+          && request.resource.data.pos3D.keys().hasAll(['x', 'y', 'z'])
+          && request.resource.data.pos3D.keys().hasOnly(['x', 'y', 'z'])
+          && request.resource.data.pos3D.x is number
+          && request.resource.data.pos3D.y is number
+          && request.resource.data.pos3D.z is number
+          && request.resource.data.createdAt is timestamp;
+      }
+    }
   }
 }

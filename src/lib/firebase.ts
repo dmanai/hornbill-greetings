@@ -26,7 +26,7 @@ export const isFirebaseConfigured = Boolean(
 let appInstance: FirebaseApp | null = null;
 let dbInstance: Firestore | null = null;
 
-function getDb(): Firestore {
+export function getFirestoreDb(): Firestore {
   if (!isFirebaseConfigured) {
     throw new Error(
       'Firebase is not configured. Please add VITE_FIREBASE_* keys to your .env file.'
@@ -40,6 +40,8 @@ function getDb(): Firestore {
   }
   return dbInstance;
 }
+
+const getDb = getFirestoreDb;
 
 const ALPHANUM = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 
