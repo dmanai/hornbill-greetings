@@ -573,14 +573,6 @@ export const GreetingView: React.FC = () => {
             >
               Sky
             </a>
-            <a
-              href="https://smartboardai.ai.studio"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-xl border border-[#E2D7C5] bg-white px-3 py-2 text-[#1C1917] hover:border-[#B45309] hover:text-[#B45309] transition"
-            >
-              SmartBoard AI
-            </a>
           </div>
           <p className="text-[11px] font-medium text-[#786B63]">
             Powered by Hornbill AI Studio • Active for 15 days
