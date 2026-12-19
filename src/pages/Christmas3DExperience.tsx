@@ -8,6 +8,7 @@ import {
   Lock,
   MessageCircle,
   RotateCcw,
+  Send,
   Sparkles,
   Star,
   TreePine,
@@ -58,9 +59,10 @@ function formatCountdown(targetMs: number, nowMs: number): string {
   const days = Math.floor(diff / (24 * 60 * 60 * 1000));
   const hours = Math.floor((diff % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
   const mins = Math.floor((diff % (60 * 60 * 1000)) / (60 * 1000));
-  if (days > 0) return `${days}d ${hours}h ${mins}m`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
+  const secs = Math.floor((diff % (60 * 1000)) / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (days > 0) return `${days}d ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+  return `${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
 }
 
 export function Christmas3DExperience() {
@@ -87,6 +89,10 @@ export function Christmas3DExperience() {
 
   // Wishes & live state
   const [wishes, setWishes] = useState<XmasWishDocument[]>([]);
+  const [celebrationNonce, setCelebrationNonce] = useState(0);
+  const [quickSender, setQuickSender] = useState('');
+  const [quickMessage, setQuickMessage] = useState('');
+  const [sendingQuick, setSendingQuick] = useState(false);
 
   // Camera & placement state
   const [cameraPreset, setCameraPreset] = useState<CameraPresetCommand | null>(null);
@@ -120,16 +126,17 @@ export function Christmas3DExperience() {
   const activeMode: XmasMode = isLiveSpace && space ? space.mode : draftMode;
   const activeDraftPhoto = draftPhotos[draftMode];
   const activePhoto = isLiveSpace && space ? space.photoDataUrl : activeDraftPhoto?.dataUrl;
-  const unlockAtMs = space?.unlockAtMs ?? XMAS_TREE_UNLOCK_AT_MS;
-  const isTreeUnlocked = activeMode !== 'tree' || nowMs >= unlockAtMs;
+  const unlockAtMs = XMAS_TREE_UNLOCK_AT_MS;
+  const isMidnightUnlocked = nowMs >= unlockAtMs;
+  const isTreeUnlocked = activeMode !== 'tree' || isMidnightUnlocked;
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ id: Date.now(), type, message });
   };
 
-  // Update clock every 30s for countdown
+  // Update clock every 1s for accurate Dec 24 midnight countdown & auto-unlock
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -318,6 +325,55 @@ export function Christmas3DExperience() {
     }
   };
 
+  const handleQuickGreetingSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmedMsg = quickMessage.trim();
+    if (!trimmedMsg) {
+      showToast('error', 'Please enter a greeting message.');
+      return;
+    }
+    const senderName = quickSender.trim() || 'Guest';
+
+    // On /xmas preview (no space id yet), show immediately in the live overlay
+    if (!id || !isFirebaseConfigured) {
+      const previewWish: XmasWishDocument = {
+        id: `preview-${Date.now()}`,
+        sender: senderName.slice(0, 60),
+        anonymous: false,
+        charmId: activeMode === 'nativity' ? 'star' : 'gift-gold',
+        message: trimmedMsg.slice(0, 240),
+        yNorm: 0.5,
+        angle: 0,
+        pos3D: { x: 0, y: 0, z: 0 },
+        createdAtMs: Date.now(),
+      };
+      setWishes((prev) => [...prev, previewWish]);
+      setQuickMessage('');
+      setCelebrationNonce((n) => n + 1);
+      return;
+    }
+
+    setSendingQuick(true);
+    try {
+      await addXmasWish(id, {
+        sender: senderName,
+        anonymous: false,
+        charmId: activeMode === 'nativity' ? 'star' : 'gift-gold',
+        message: trimmedMsg,
+        yNorm: 0.5,
+        angle: 0,
+        pos3D: { x: 0, y: 0, z: 0 },
+      });
+      setQuickMessage('');
+      setCelebrationNonce((n) => n + 1);
+      showToast('success', 'Live greeting sent!');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not send greeting.');
+    } finally {
+      setSendingQuick(false);
+    }
+  };
+
   const handleShareWhatsApp = () => {
     if (!shareUrl) return;
     const label = space?.ownerName ? `${space.ownerName}'s` : 'this';
@@ -338,9 +394,15 @@ export function Christmas3DExperience() {
         </span>
       </header>
 
-      {/* Main 9:16 3D WebGL Viewport */}
+      {/* Main 9:16 3D WebGL Viewport with Champagne-Gold Studio Backdrop */}
       <main className="w-full max-w-[420px] flex-1 flex flex-col items-center">
-        <div className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/25 bg-[#050814] shadow-2xl">
+        <div
+          className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/30 shadow-2xl"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(217, 119, 6, 0.22), rgba(14, 12, 10, 0.96) 72%)',
+          }}
+        >
           {loadingSpace ? (
             <div className="w-full h-full flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#FDE68A]" />
@@ -362,24 +424,96 @@ export function Christmas3DExperience() {
               photoDataUrl={activePhoto}
               cameraPreset={cameraPreset}
               placingMode={placingMode}
-              isTreeUnlocked={isTreeUnlocked}
+              isMidnightUnlocked={isMidnightUnlocked}
+              celebrationNonce={celebrationNonce}
               onValidSpotPick={handleValidSpotPick}
               onInvalidSpot={handleInvalidSpot}
               onSelectWish={(w) => setSelectedWish(w)}
             />
           )}
 
-          {/* Floating Edit & Customize pill button to scroll past 3D canvas on mobile */}
+          {/* Top Countdown Pill / Midnight Celebration Badge */}
+          {!loadingSpace && !spaceError && (
+            <div className="pointer-events-none absolute top-3 inset-x-0 z-20 flex justify-center px-3">
+              {isMidnightUnlocked ? (
+                <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#D97706]/85 backdrop-blur-md border border-[#FEF3C7]/70 text-[#FFFBEB] text-xs font-extrabold tracking-[0.16em] uppercase shadow-[0_0_24px_rgba(251,191,36,0.65)]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#FEF3C7]" />
+                  <span>MERRY CHRISTMAS</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-[#FDE68A]/35 text-[#FEF3C7] text-[11px] font-semibold tracking-wide shadow-lg">
+                  <Lock className="w-3 h-3 text-[#FDE68A]" />
+                  <span>Dec 25 Midnight • {formatCountdown(unlockAtMs, nowMs)}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* YouTube Live-Style Public Comments / Greetings Overlay (Bottom-Left) */}
+          {!loadingSpace && !spaceError && wishes.length > 0 && (
+            <div
+              className="pointer-events-none absolute bottom-3 left-3 z-10 w-[62%] max-h-[34%] overflow-hidden flex flex-col justify-end gap-1.5"
+              style={{
+                maskImage: 'linear-gradient(to bottom, transparent, black 28%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 28%)',
+              }}
+            >
+              {wishes.slice(-6).map((w) => (
+                <div
+                  key={w.id}
+                  className="inline-block max-w-full rounded-xl bg-black/50 backdrop-blur-sm border border-white/15 px-2.5 py-1 text-[11px] leading-snug text-[#FFFDF7] shadow-sm break-words"
+                >
+                  <span className="font-bold text-[#FDE68A]">{w.sender}:</span>{' '}
+                  <span>{w.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Compact Edit & Customize pill button anchored at Bottom-Right */}
           {!loadingSpace && !spaceError && (
             <button
               type="button"
               onClick={handleScrollToControls}
-              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 min-h-[44px] px-5 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:scale-95 text-[#0F172A] text-sm font-bold shadow-[0_6px_24px_rgba(0,0,0,0.55)] border border-[#D97706]/60 whitespace-nowrap flex items-center justify-center gap-1.5 transition-all"
+              className="absolute bottom-3 right-3 z-20 min-h-[40px] px-3.5 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:scale-95 text-[#0F172A] text-xs font-bold shadow-[0_6px_20px_rgba(0,0,0,0.55)] border border-[#D97706]/60 whitespace-nowrap flex items-center justify-center gap-1 transition-all"
             >
               <span>Edit &amp; Customize ↓</span>
             </button>
           )}
         </div>
+
+        {/* Sleek 1-Row Live Christmas Greeting Composer (Right below the 9:16 stage) */}
+        <form
+          onSubmit={handleQuickGreetingSubmit}
+          className="w-full mt-3 flex items-center gap-1.5 rounded-2xl border border-[#FDE68A]/25 bg-white/5 p-1.5 backdrop-blur-sm"
+        >
+          <input
+            type="text"
+            maxLength={32}
+            value={quickSender}
+            onChange={(e) => setQuickSender(e.target.value)}
+            placeholder="Name"
+            aria-label="Your name"
+            className="w-24 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+          />
+          <input
+            type="text"
+            maxLength={240}
+            value={quickMessage}
+            onChange={(e) => setQuickMessage(e.target.value)}
+            placeholder="Send a Live Christmas Greeting..."
+            aria-label="Live Christmas greeting message"
+            className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+          />
+          <button
+            type="submit"
+            disabled={sendingQuick}
+            aria-label="Send greeting"
+            className="min-h-[48px] px-3.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-1 shrink-0 transition-colors"
+          >
+            {sendingQuick ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </button>
+        </form>
 
         {/* ALL titles, wish counters, mode switchers, camera buttons, and CTAs sit cleanly BELOW the 9:16 viewport */}
         <section
