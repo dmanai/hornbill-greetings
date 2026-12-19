@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createAnimatedGifTexture, type AnimatedGifTextureHandle } from '../../lib/gifTexture';
 import {
   OCCASION_MAP,
   createOccasionCanvas,
@@ -23,6 +24,7 @@ interface Christmas3DStageProps {
   mode: XmasMode;
   occasion: OccasionId;
   ownerName: string;
+  recipientName?: string;
   wishes: XmasWishDocument[];
   photoDataUrl?: string;
   autoCutout: boolean;
@@ -42,11 +44,11 @@ interface Christmas3DStageProps {
 function getGiftBoxColor(occasion: OccasionId): number {
   switch (occasion) {
     case 'christmas':
-      return 0x114232; // Royal emerald
+      return 0x114232;
     case 'new_year':
-      return 0x171a3a; // Midnight indigo
+      return 0x171a3a;
     case 'birthday':
-      return 0x5c1a33; // Festive burgundy
+      return 0x5c1a33;
     case 'republic_day':
     case 'independence_day':
       return 0x143322;
@@ -90,11 +92,101 @@ function createSoftParticleTexture(innerRgba = 'rgba(255,255,255,1)'): THREE.Can
   return tex;
 }
 
+function createShimmerTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 256, 512);
+    grad.addColorStop(0, 'rgba(255,240,200,0)');
+    grad.addColorStop(0.38, 'rgba(255,235,180,0)');
+    grad.addColorStop(0.5, 'rgba(255,242,200,0.22)');
+    grad.addColorStop(0.62, 'rgba(255,235,180,0)');
+    grad.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 512);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createVolumetricRayTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, 'rgba(255, 224, 150, 0.28)');
+    grad.addColorStop(0.45, 'rgba(255, 210, 120, 0.12)');
+    grad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 512);
+
+    const hMask = ctx.createLinearGradient(0, 0, 128, 0);
+    hMask.addColorStop(0, 'rgba(0,0,0,1)');
+    hMask.addColorStop(0.5, 'rgba(0,0,0,0)');
+    hMask.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = hMask;
+    ctx.fillRect(0, 0, 128, 512);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBlurredBackdropTexture(sourceCanvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const bw = 270;
+  const bh = 480;
+  const canvas = document.createElement('canvas');
+  canvas.width = bw;
+  canvas.height = bh;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.filter = 'blur(14px) brightness(0.72) saturate(1.15)';
+    ctx.drawImage(sourceCanvas, -18, -18, bw + 36, bh + 36);
+    ctx.filter = 'none';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSoftFeatheredMaskTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 280;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const grad = ctx.createRadialGradient(
+      canvas.width * 0.5,
+      canvas.height * 0.5,
+      canvas.width * 0.34,
+      canvas.width * 0.5,
+      canvas.height * 0.5,
+      canvas.height * 0.52
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.78, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.15)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 function createDepthAndMaskTextures(
   sourceCanvas: HTMLCanvasElement,
-  autoCutout: boolean
+  autoCutout: boolean,
+  featherEdges = false
 ): {
-  colorTex: THREE.CanvasTexture;
   depthTex: THREE.CanvasTexture;
   alphaTex: THREE.CanvasTexture | null;
 } {
@@ -144,7 +236,8 @@ function createDepthAndMaskTextures(
     const depthOut = dCtx.createImageData(dw, dh);
     const dData = depthOut.data;
 
-    const alphaCanvas = autoCutout ? document.createElement('canvas') : null;
+    const needAlpha = autoCutout;
+    const alphaCanvas = needAlpha ? document.createElement('canvas') : null;
     const aCtx = alphaCanvas ? alphaCanvas.getContext('2d') : null;
     if (alphaCanvas) {
       alphaCanvas.width = dw;
@@ -211,17 +304,15 @@ function createDepthAndMaskTextures(
       } else {
         alphaTex = new THREE.CanvasTexture(alphaCanvas);
       }
+    } else if (featherEdges) {
+      alphaTex = createSoftFeatheredMaskTexture();
     }
   }
-
-  const colorTex = new THREE.CanvasTexture(sourceCanvas);
-  colorTex.colorSpace = THREE.SRGBColorSpace;
-  colorTex.needsUpdate = true;
 
   const depthTex = new THREE.CanvasTexture(depthBlurCanvas);
   depthTex.needsUpdate = true;
 
-  return { colorTex, depthTex, alphaTex };
+  return { depthTex, alphaTex };
 }
 
 function drawCoverImageToCanvas(
@@ -257,7 +348,11 @@ function drawCoverImageToCanvas(
   return canvas;
 }
 
-function createLuxuryBackFaceTexture(occasionLabel: string, ownerName: string): THREE.CanvasTexture {
+function createLuxuryBackFaceTexture(
+  occasionLabel: string,
+  ownerName: string,
+  recipientName?: string
+): THREE.CanvasTexture {
   const w = 540;
   const h = 960;
   const canvas = document.createElement('canvas');
@@ -282,34 +377,46 @@ function createLuxuryBackFaceTexture(occasionLabel: string, ownerName: string): 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#D4AF37';
     ctx.font = '700 26px Georgia, "Times New Roman", serif';
-    ctx.fillText('✦', w * 0.5, h * 0.34);
+    ctx.fillText('✦', w * 0.5, h * 0.31);
 
     ctx.fillStyle = '#FEF3C7';
     ctx.font = '700 34px Georgia, "Times New Roman", serif';
-    ctx.fillText(occasionLabel, w * 0.5, h * 0.43);
+    ctx.fillText(occasionLabel, w * 0.5, h * 0.40);
+
+    const toName = recipientName?.trim();
+    const fromName = ownerName.trim() || 'Friend';
+
+    if (toName) {
+      ctx.fillStyle = '#D4AF37';
+      ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('For', w * 0.5, h * 0.47);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(toName, w * 0.5, h * 0.515);
+    }
 
     ctx.fillStyle = '#D4AF37';
-    ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Created by', w * 0.5, h * 0.51);
+    ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('From', w * 0.5, toName ? h * 0.575 : h * 0.51);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(ownerName.trim() || 'Friend', w * 0.5, h * 0.56);
+    ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(fromName, w * 0.5, toName ? h * 0.62 : h * 0.56);
 
     ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(w * 0.3, h * 0.62);
-    ctx.lineTo(w * 0.7, h * 0.62);
+    ctx.moveTo(w * 0.3, h * 0.68);
+    ctx.lineTo(w * 0.7, h * 0.68);
     ctx.stroke();
 
     ctx.fillStyle = '#FDE68A';
     ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('HORNBILL AI STUDIO', w * 0.5, h * 0.69);
+    ctx.fillText('HORNBILL AI STUDIO', w * 0.5, h * 0.74);
 
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font = '500 15px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('4D Interactive Keepsake', w * 0.5, h * 0.73);
+    ctx.fillText('4D Interactive Keepsake', w * 0.5, h * 0.78);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -340,26 +447,6 @@ function createStarMesh(radius: number, material: THREE.Material): THREE.Mesh {
   return new THREE.Mesh(geo, material);
 }
 
-/**
- * Builds a gentle inward-curving concave 9:16 dome geometry so the viewer
- * steps inside the scene with clamped look-around and zero harsh edge tearing.
- */
-function createConcaveDomeGeometry(width: number, height: number, segX = 48, segY = 80): THREE.PlaneGeometry {
-  const geo = new THREE.PlaneGeometry(width, height, segX, segY);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const nx = x / (width * 0.5);
-    const ny = y / (height * 0.5);
-    // Curve edges forward toward the viewer (concave bowl)
-    const curveZ = (nx * nx * 0.58) + (ny * ny * 0.22);
-    pos.setZ(i, curveZ);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function loadHtmlImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -374,6 +461,7 @@ export function Christmas3DStage({
   mode,
   occasion,
   ownerName,
+  recipientName,
   wishes,
   photoDataUrl,
   autoCutout,
@@ -418,14 +506,12 @@ export function Christmas3DStage({
   const charmTargetsRef = useRef<THREE.Object3D[]>([]);
   const unwrapAnimRef = useRef(isGiftUnwrapped ? 1 : 0);
 
-  // Trigger particle burst when gift opens
   useEffect(() => {
     if (isGiftUnwrapped && mode === 'tree' && spawnBurstRef.current) {
       spawnBurstRef.current(3);
     }
   }, [isGiftUnwrapped, mode]);
 
-  // Respond to 4 camera preset buttons: Front, 3D Angle, Zoom In, Back Card
   useEffect(() => {
     if (!cameraPreset || !cameraRef.current || !controlsRef.current || isInsideDome) return;
     const cam = cameraRef.current;
@@ -444,7 +530,6 @@ export function Christmas3DStage({
     ctrl.update();
   }, [cameraPreset, isInsideDome]);
 
-  // Trigger celebratory golden bursts when reaction / greeting / midnight triggers
   useEffect(() => {
     if (celebrationNonce > 0 && spawnBurstRef.current) {
       spawnBurstRef.current(2);
@@ -457,7 +542,6 @@ export function Christmas3DStage({
     }
   }, [isMidnightUnlocked]);
 
-  // Render subtle glowing 3D wish pin markers on the card face
   useEffect(() => {
     const group = charmsGroupRef.current;
     const glowTex = glowTexRef.current;
@@ -495,14 +579,15 @@ export function Christmas3DStage({
 
     let disposed = false;
     let rafId = 0;
+    let gifHandle: AnimatedGifTextureHandle | null = null;
 
     const width = Math.max(container.clientWidth, 300);
     const height = Math.max(container.clientHeight, 533);
 
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(isInsideDome ? 52 : 42, width / height, 0.1, 60);
-    camera.position.set(0, isInsideDome ? 0 : 0.08, isInsideDome ? 1.85 : 5.4);
+    const camera = new THREE.PerspectiveCamera(isInsideDome ? 48 : 42, width / height, 0.1, 60);
+    camera.position.set(0, isInsideDome ? 0 : 0.08, isInsideDome ? 4.4 : 5.4);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -510,7 +595,6 @@ export function Christmas3DStage({
       alpha: true,
       powerPreference: 'high-performance',
     });
-    // Mobile performance guard: cap pixel ratio at 1.5
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     renderer.setClearColor(0x000000, 0);
@@ -539,7 +623,9 @@ export function Christmas3DStage({
     const goldGlowTex = createSoftParticleTexture('rgba(255, 224, 130, 1)');
     const snowTex = createSoftParticleTexture('rgba(255, 252, 244, 0.95)');
     const emberTex = createSoftParticleTexture('rgba(255, 165, 65, 1)');
-    disposableTextures.push(goldGlowTex, snowTex, emberTex);
+    const shimmerTex = createShimmerTexture();
+    const rayTex = createVolumetricRayTexture();
+    disposableTextures.push(goldGlowTex, snowTex, emberTex, shimmerTex, rayTex);
     glowTexRef.current = goldGlowTex;
 
     // Warm 3-Point Studio Lighting
@@ -560,7 +646,6 @@ export function Christmas3DStage({
 
     const occasionCfg = OCCASION_MAP[occasion] || OCCASION_MAP.christmas;
 
-    // Brushed-Brass PBR Materials
     const brassMaterial = new THREE.MeshStandardMaterial({
       color: 0xd4af37,
       metalness: 0.92,
@@ -581,15 +666,28 @@ export function Christmas3DStage({
       roughness: 0.22,
     });
 
-    // Main 4D Card Group
-    const cardGroup = new THREE.Group();
-    scene.add(cardGroup);
-
     const planeW = 2.05;
     const planeH = planeW * (16 / 9);
     const slabDepth = 0.14;
 
-    // Card Slab & Back Face (hidden in dome mode)
+    // Layer 1 (Diorama Mode): Softly blurred Back Backdrop Layer (z = -1.4, scaled ~1.35x)
+    const backBackdropMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const backBackdropMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(planeW * 1.42, planeH * 1.42),
+      backBackdropMat
+    );
+    backBackdropMesh.position.set(0, 0, -1.4);
+    backBackdropMesh.visible = isInsideDome;
+    scene.add(backBackdropMesh);
+
+    // Layer 2: Mid Subject Card Group (z = 0.0)
+    const cardGroup = new THREE.Group();
+    scene.add(cardGroup);
+
     const slab = new THREE.Mesh(
       new THREE.BoxGeometry(planeW + 0.08, planeH + 0.08, slabDepth),
       brassMaterial
@@ -597,7 +695,7 @@ export function Christmas3DStage({
     slab.visible = !autoCutout && !isInsideDome;
     cardGroup.add(slab);
 
-    const backTex = createLuxuryBackFaceTexture(occasionCfg.label, ownerName);
+    const backTex = createLuxuryBackFaceTexture(occasionCfg.label, ownerName, recipientName);
     disposableTextures.push(backTex);
     const backFace = new THREE.Mesh(
       new THREE.PlaneGeometry(planeW, planeH),
@@ -612,26 +710,34 @@ export function Christmas3DStage({
     backFace.visible = !autoCutout && !isInsideDome;
     cardGroup.add(backFace);
 
-    // Relief Mesh (either flat high-segment slab face OR inward-curving concave 4D Dome)
-    const reliefGeo = isInsideDome
-      ? createConcaveDomeGeometry(planeW * 1.48, planeH * 1.48, 48, 80)
-      : new THREE.PlaneGeometry(planeW, planeH, 72, 120);
-
+    const reliefGeo = new THREE.PlaneGeometry(planeW, planeH, 72, 120);
     const reliefMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.42,
       metalness: 0.06,
-      displacementScale: isInsideDome ? 0.42 : 0.35,
+      displacementScale: isInsideDome ? 0.44 : 0.35,
       displacementBias: -0.04,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.24,
       side: autoCutout || isInsideDome ? THREE.DoubleSide : THREE.FrontSide,
-      transparent: autoCutout && !isInsideDome,
-      alphaTest: autoCutout && !isInsideDome ? 0.06 : 0,
+      transparent: autoCutout || isInsideDome,
+      alphaTest: autoCutout ? 0.06 : 0,
     });
     const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat);
-    reliefMesh.position.z = isInsideDome ? -0.35 : autoCutout ? 0 : slabDepth * 0.5 + 0.006;
+    reliefMesh.position.z = isInsideDome ? 0 : autoCutout ? 0 : slabDepth * 0.5 + 0.006;
     cardGroup.add(reliefMesh);
+
+    // Living Light Shimmer Overlay (GPU-friendly moving specular sheen on card face)
+    const shimmerMat = new THREE.MeshBasicMaterial({
+      map: shimmerTex,
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const shimmerPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), shimmerMat);
+    shimmerPlane.position.z = isInsideDome ? 0.26 : slabDepth * 0.5 + 0.22;
+    cardGroup.add(shimmerPlane);
 
     // Top 3D Brushed-Brass Star (in slab mode)
     const starMesh = createStarMesh(0.16, starMaterial);
@@ -657,7 +763,57 @@ export function Christmas3DStage({
     cardGroup.add(charmsGroup);
     charmsGroupRef.current = charmsGroup;
 
-    // 3D Luxury Unwrappable Gift Box (for mode === 'tree' when not inside dome)
+    // Layer 3 (Diorama Mode): Foreground Volumetric Light-Ray Planes & Bokeh Orbs (z = +0.9 to +1.8)
+    const rayPlanes: Array<{ mesh: THREE.Mesh; baseRotZ: number; phase: number }> = [];
+    if (isInsideDome) {
+      const rayConfigs = [
+        { x: -0.75, y: 1.05, z: 1.05, rotZ: -0.28, w: 0.95, h: 3.4, phase: 0.2 },
+        { x: 0.65, y: 1.15, z: 1.35, rotZ: 0.24, w: 0.85, h: 3.2, phase: 1.6 },
+        { x: 0.05, y: 1.25, z: 1.6, rotZ: -0.06, w: 1.1, h: 3.5, phase: 3.0 },
+      ];
+      for (const cfg of rayConfigs) {
+        const mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(cfg.w, cfg.h),
+          new THREE.MeshBasicMaterial({
+            map: rayTex,
+            transparent: true,
+            opacity: 0.42,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        );
+        mesh.position.set(cfg.x, cfg.y, cfg.z);
+        mesh.rotation.z = cfg.rotZ;
+        scene.add(mesh);
+        rayPlanes.push({ mesh, baseRotZ: cfg.rotZ, phase: cfg.phase });
+      }
+
+      // Close-to-lens bokeh orbs
+      const bokehCoords = [
+        { x: -0.95, y: -0.8, z: 1.45, s: 0.48 },
+        { x: 1.0, y: 0.75, z: 1.65, s: 0.42 },
+        { x: -0.55, y: 1.1, z: 1.72, s: 0.34 },
+        { x: 0.72, y: -1.15, z: 1.5, s: 0.38 },
+      ];
+      for (const b of bokehCoords) {
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: goldGlowTex,
+            color: 0xfde68a,
+            transparent: true,
+            opacity: 0.28,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        sp.position.set(b.x, b.y, b.z);
+        sp.scale.set(b.s, b.s, 1);
+        scene.add(sp);
+      }
+    }
+
+    // 3D Luxury Unwrappable Gift Box (mode === 'tree' when not inside diorama)
     const giftBoxGroup = new THREE.Group();
     const giftLidPivot = new THREE.Group();
     const giftRibbonGroup = new THREE.Group();
@@ -677,13 +833,11 @@ export function Christmas3DStage({
       const bh = 1.45;
       const bd = 1.65;
 
-      // Box body
       const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), boxMat);
       body.position.y = -0.35;
       giftBoxGroup.add(body);
       giftHitMeshes.push(body);
 
-      // Vertical brushed-brass ribbons around box body
       const vRib1 = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.04, bh + 0.02, 0.24), ribbonMaterial);
       vRib1.position.y = -0.35;
       const vRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, bh + 0.02, bd + 0.04), ribbonMaterial);
@@ -691,7 +845,6 @@ export function Christmas3DStage({
       giftRibbonGroup.add(vRib1, vRib2);
       giftBoxGroup.add(giftRibbonGroup);
 
-      // Lid pivot placed at the back-top edge so it flips open cleanly
       giftLidPivot.position.set(0, -0.35 + bh * 0.5, -bd * 0.5);
       const lid = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.12, 0.28, bd + 0.12), boxMat);
       lid.position.set(0, 0.14, bd * 0.5);
@@ -704,7 +857,6 @@ export function Christmas3DStage({
       lidRib2.position.set(0, 0.14, bd * 0.5);
       giftLidPivot.add(lidRib1, lidRib2);
 
-      // Luxury 3D Bow on top of lid
       const bowLoop1 = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 12, 28), ribbonMaterial);
       bowLoop1.position.set(-0.2, 0.42, bd * 0.5);
       bowLoop1.rotation.set(0.3, 0.4, 0.55);
@@ -719,44 +871,76 @@ export function Christmas3DStage({
       giftBoxGroup.add(giftLidPivot);
     }
 
-    // Set initial card visibility based on gift state
     unwrapAnimRef.current = mode === 'tree' && !isInsideDome ? (isGiftUnwrapped ? 1 : 0) : 1;
 
-    // Load source image
-    const applySourceCanvas = (sourceCanvas: HTMLCanvasElement) => {
+    // Bind source canvas (static or GIF frame 1) to depth map + optional diorama blurred backdrop
+    const applySourceTextureAndDepth = (
+      sourceCanvas: HTMLCanvasElement,
+      overrideColorTex?: THREE.CanvasTexture
+    ) => {
       if (disposed) return;
-      const { colorTex, depthTex, alphaTex } = createDepthAndMaskTextures(
+
+      const { depthTex, alphaTex } = createDepthAndMaskTextures(
         sourceCanvas,
-        autoCutout && !isInsideDome
+        autoCutout,
+        isInsideDome
       );
-      disposableTextures.push(colorTex, depthTex);
+      disposableTextures.push(depthTex);
       if (alphaTex) disposableTextures.push(alphaTex);
+
+      const colorTex = overrideColorTex ?? new THREE.CanvasTexture(sourceCanvas);
+      if (!overrideColorTex) {
+        colorTex.colorSpace = THREE.SRGBColorSpace;
+        colorTex.needsUpdate = true;
+        disposableTextures.push(colorTex);
+      }
 
       reliefMat.map = colorTex;
       reliefMat.emissiveMap = colorTex;
       reliefMat.displacementMap = depthTex;
       reliefMat.alphaMap = alphaTex;
       reliefMat.needsUpdate = true;
+
+      if (isInsideDome) {
+        const blurredTex = createBlurredBackdropTexture(sourceCanvas);
+        disposableTextures.push(blurredTex);
+        backBackdropMat.map = blurredTex;
+        backBackdropMat.needsUpdate = true;
+      }
     };
 
     const defaultImgUrl = getDefaultOccasionImageUrl(occasion, mode);
     const urlToLoad = photoDataUrl || defaultImgUrl;
 
-    if (urlToLoad) {
+    if (photoDataUrl && photoDataUrl.startsWith('data:image/gif')) {
+      try {
+        gifHandle = createAnimatedGifTexture(photoDataUrl, 540, 960);
+        applySourceTextureAndDepth(gifHandle.firstFrameCanvas, gifHandle.colorTex);
+      } catch {
+        // Fallback to static image if GIF decode fails
+        loadHtmlImage(photoDataUrl)
+          .then((img) => {
+            if (!disposed) applySourceTextureAndDepth(drawCoverImageToCanvas(img, 540, 960));
+          })
+          .catch(() => {
+            if (!disposed) applySourceTextureAndDepth(createOccasionCanvas(occasion, ownerName));
+          });
+      }
+    } else if (urlToLoad) {
       loadHtmlImage(urlToLoad)
         .then((img) => {
           if (disposed) return;
-          applySourceCanvas(drawCoverImageToCanvas(img, 540, 960));
+          applySourceTextureAndDepth(drawCoverImageToCanvas(img, 540, 960));
         })
         .catch(() => {
           if (disposed) return;
-          applySourceCanvas(createOccasionCanvas(occasion, ownerName));
+          applySourceTextureAndDepth(createOccasionCanvas(occasion, ownerName));
         });
     } else {
-      applySourceCanvas(createOccasionCanvas(occasion, ownerName));
+      applySourceTextureAndDepth(createOccasionCanvas(occasion, ownerName));
     }
 
-    // 3 Depth Planes of Lightweight Atmospheric Particles (Far, Mid, Close-to-Lens)
+    // 3 Depth Planes of Atmospheric Particles
     const pTheme = occasionCfg.particleTheme;
     const makeParticleLayer = (
       count: number,
@@ -791,28 +975,28 @@ export function Christmas3DStage({
       return { points, geo, positions, speeds, count };
     };
 
-    const farLayer = makeParticleLayer(32, -2.2, -0.8, 0.055, 0.45, goldGlowTex, true);
+    const farLayer = makeParticleLayer(28, -1.2, -0.5, 0.055, 0.45, goldGlowTex, true);
     const midLayer = makeParticleLayer(
-      40,
-      -0.6,
+      36,
+      -0.3,
       0.8,
       pTheme === 'confetti' ? 0.085 : 0.07,
-      0.68,
+      0.66,
       pTheme === 'embers' ? emberTex : snowTex,
       false
     );
     const nearLayer = makeParticleLayer(
-      isInsideDome ? 28 : 20,
-      1.0,
-      2.3,
-      0.09,
-      0.75,
+      isInsideDome ? 32 : 18,
+      0.9,
+      1.85,
+      0.095,
+      0.78,
       goldGlowTex,
       true
     );
     const allLayers = [farLayer, midLayer, nearLayer];
 
-    // 4D Reaction / Unwrap / Midnight Celebration Burst System
+    // Burst System
     interface BurstParticle {
       x: number;
       y: number;
@@ -827,7 +1011,7 @@ export function Christmas3DStage({
       b: number;
     }
     const burstParticles: BurstParticle[] = [];
-    const maxBursts = 200;
+    const maxBursts = 180;
     const burstPos = new Float32Array(maxBursts * 3);
     const burstCol = new Float32Array(maxBursts * 3);
     const burstGeo = new THREE.BufferGeometry();
@@ -855,9 +1039,9 @@ export function Christmas3DStage({
       for (let b = 0; b < burstCount; b++) {
         const cx = (Math.random() - 0.5) * 1.8;
         const cy = 0.05 + Math.random() * 1.1;
-        const cz = isDomeRef.current ? 0.55 : 0.45 + Math.random() * 0.6;
+        const cz = isDomeRef.current ? 0.65 : 0.45 + Math.random() * 0.6;
         const col = palette[Math.floor(Math.random() * palette.length)];
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 34; i++) {
           if (burstParticles.length >= maxBursts) burstParticles.shift();
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -884,15 +1068,12 @@ export function Christmas3DStage({
       spawnGoldenBurst(2);
     }
 
-    // Dome drag look-around & pinch-zoom state (clamped ±25° yaw, ±15° pitch)
-    let domeDragging = false;
-    let domeLastX = 0;
-    let domeLastY = 0;
-    let domeYaw = 0;
-    let domePitch = 0;
-    let domeCamZ = 1.85;
-    let pinchStartDist: number | null = null;
-    let pinchStartZ = 1.85;
+    // Spatial Parallax drag state for Step Inside 4D Diorama
+    let dioramaDragging = false;
+    let dLastX = 0;
+    let dLastY = 0;
+    let dragCamX = 0;
+    let dragCamY = 0;
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -905,26 +1086,24 @@ export function Christmas3DStage({
       downY = e.clientY;
       downTime = performance.now();
       if (isDomeRef.current) {
-        domeDragging = true;
-        domeLastX = e.clientX;
-        domeLastY = e.clientY;
+        dioramaDragging = true;
+        dLastX = e.clientX;
+        dLastY = e.clientY;
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDomeRef.current || !domeDragging) return;
-      const dx = e.clientX - domeLastX;
-      const dy = e.clientY - domeLastY;
-      domeLastX = e.clientX;
-      domeLastY = e.clientY;
-      const maxYaw = THREE.MathUtils.degToRad(25);
-      const maxPitch = THREE.MathUtils.degToRad(15);
-      domeYaw = Math.max(-maxYaw, Math.min(maxYaw, domeYaw - dx * 0.0038));
-      domePitch = Math.max(-maxPitch, Math.min(maxPitch, domePitch - dy * 0.003));
+      if (!isDomeRef.current || !dioramaDragging) return;
+      const dx = e.clientX - dLastX;
+      const dy = e.clientY - dLastY;
+      dLastX = e.clientX;
+      dLastY = e.clientY;
+      dragCamX = Math.max(-0.45, Math.min(0.45, dragCamX - dx * 0.0028));
+      dragCamY = Math.max(-0.3, Math.min(0.3, dragCamY + dy * 0.0022));
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      domeDragging = false;
+      dioramaDragging = false;
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       const elapsed = performance.now() - downTime;
       if (dist > 8 || elapsed > 380) return;
@@ -934,7 +1113,6 @@ export function Christmas3DStage({
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
 
-      // Tap to unwrap 3D gift box
       if (showGiftBox && !isUnwrappedRef.current) {
         const hits = raycaster.intersectObjects(giftHitMeshes, false);
         if (hits.length > 0 && onUnwrapGiftRef.current) {
@@ -973,34 +1151,10 @@ export function Christmas3DStage({
       }
     };
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (!isDomeRef.current || e.touches.length !== 2) return;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDist = Math.hypot(dx, dy);
-      pinchStartZ = domeCamZ;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (!isDomeRef.current || e.touches.length !== 2 || pinchStartDist === null) return;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const delta = (pinchStartDist - dist) * 0.004;
-      domeCamZ = Math.max(1.25, Math.min(2.15, pinchStartZ + delta));
-    };
-
-    const onTouchEnd = () => {
-      pinchStartDist = null;
-    };
-
     const dom = renderer.domElement;
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    dom.addEventListener('touchstart', onTouchStart, { passive: true });
-    dom.addEventListener('touchmove', onTouchMove, { passive: true });
-    dom.addEventListener('touchend', onTouchEnd);
 
     const resizeObserver = new ResizeObserver((entries) => {
       if (disposed || !entries.length) return;
@@ -1016,6 +1170,7 @@ export function Christmas3DStage({
     let lastTime = performance.now();
     let nextCelebrationBurst = 0;
 
+    let prevGifPlaying = true;
     const animate = (now: number) => {
       if (disposed) return;
       rafId = requestAnimationFrame(animate);
@@ -1024,39 +1179,51 @@ export function Christmas3DStage({
       lastTime = now;
       const t = now * 0.001;
 
-      if (isDomeRef.current) {
-        // First-person Step Inside 4D camera inside concave curve
-        const maxYaw = THREE.MathUtils.degToRad(25);
-        const maxPitch = THREE.MathUtils.degToRad(15);
-        const gYaw = THREE.MathUtils.clamp(gyroRef.current.x * maxYaw, -maxYaw, maxYaw);
-        const gPitch = THREE.MathUtils.clamp(gyroRef.current.y * maxPitch, -maxPitch, maxPitch);
-        const swayX = Math.sin(t * 0.7) * 0.04;
-        const swayY = Math.cos(t * 0.55) * 0.03;
+      // Gate animated GIF playback: paused on Frame 1 while 4D Greet box is wrapped
+      if (gifHandle) {
+        const shouldPlay = mode === 'nativity' || isUnwrappedRef.current || isDomeRef.current;
+        if (shouldPlay !== prevGifPlaying) {
+          gifHandle.setPlaying(shouldPlay);
+          if (!shouldPlay) {
+            gifHandle.resetToFirstFrame();
+          }
+          prevGifPlaying = shouldPlay;
+        }
+        gifHandle.update(dt * 1000);
+      }
 
-        camera.position.x += (swayX - camera.position.x) * 0.08;
-        camera.position.y += (swayY - camera.position.y) * 0.08;
-        camera.position.z += (domeCamZ - camera.position.z) * 0.08;
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y += (domeYaw + gYaw - camera.rotation.y) * 0.1;
-        camera.rotation.x += (domePitch + gPitch - camera.rotation.x) * 0.1;
+      // Living Light Shimmer wave across card face
+      shimmerPlane.position.x = Math.sin(t * 0.65) * 0.55;
+      shimmerMat.opacity = 0.16 + (Math.sin(t * 1.4) * 0.5 + 0.5) * 0.18;
+
+      if (isDomeRef.current) {
+        // True 3-Layer Spatial Parallax Camera Translation (±0.45 X, ±0.30 Y)
+        const targetX = Math.max(-0.45, Math.min(0.45, dragCamX + gyroRef.current.x * 0.42 + Math.sin(t * 0.6) * 0.12));
+        const targetY = Math.max(-0.3, Math.min(0.3, dragCamY + gyroRef.current.y * 0.28 + Math.cos(t * 0.48) * 0.08));
+
+        camera.position.x += (targetX - camera.position.x) * 0.08;
+        camera.position.y += (targetY - camera.position.y) * 0.08;
+        camera.position.z += (4.35 - camera.position.z) * 0.08;
+        camera.lookAt(targetX * 0.18, targetY * 0.18, -0.3);
+
+        // Gentle sway on volumetric light-ray planes
+        for (const r of rayPlanes) {
+          r.mesh.rotation.z = r.baseRotZ + Math.sin(t * 0.55 + r.phase) * 0.05;
+        }
       } else {
         controls.update();
 
-        // Gift Box unwrap / re-wrap animation
         if (showGiftBox) {
           const target = isUnwrappedRef.current ? 1 : 0;
           unwrapAnimRef.current += (target - unwrapAnimRef.current) * Math.min(1, dt * 4.5);
           const p = unwrapAnimRef.current;
 
-          // Lid pops open & tilts back smoothly
           giftLidPivot.rotation.x = -p * Math.PI * 0.72;
           giftLidPivot.position.y = -0.35 + 0.725 + Math.sin(p * Math.PI) * 0.25;
 
-          // Ribbon loosens & fades
           giftRibbonGroup.scale.set(1 + p * 0.28, 1, 1 + p * 0.28);
           ribbonMaterial.opacity = Math.max(0.18, 1 - p * 0.82);
 
-          // Box settles down & fades back once open so card takes center stage
           giftBoxGroup.position.y = -p * 2.1;
           giftBoxGroup.scale.setScalar(Math.max(0.01, 1 - p * 0.25));
           giftBoxGroup.visible = p < 0.96;
@@ -1065,7 +1232,6 @@ export function Christmas3DStage({
             giftBoxGroup.rotation.y = Math.sin(t * 0.7) * 0.18;
           }
 
-          // Card rises out of the open box and scales to full 4D view
           const cardScale = 0.28 + p * 0.72;
           cardGroup.scale.setScalar(cardScale);
           cardGroup.position.y = (1 - p) * -0.55;
@@ -1084,17 +1250,18 @@ export function Christmas3DStage({
         cardGroup.rotation.x += (gy + idleRx - cardGroup.rotation.x) * 0.08;
       }
 
-      // Subtle star shimmer
       starMesh.rotation.z = Math.sin(t * 0.9) * 0.08;
       starMaterial.emissiveIntensity = 0.42 + Math.sin(t * 2.4) * 0.14;
 
+      // Subtle warm candle glow modulation for static feel
       if (mode === 'nativity' && occasion === 'christmas') {
         const flicker = Math.sin(t * 7.2) * 0.18 + Math.cos(t * 12.8) * 0.1;
         fillLight.intensity = 1.0 + flicker;
         rimLight.intensity = 3.0 + flicker * 1.4;
+      } else {
+        fillLight.intensity = 1.0 + Math.sin(t * 2.2) * 0.12;
       }
 
-      // Animate 3 depth planes of particles
       for (const layer of allLayers) {
         const attr = layer.geo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < layer.count; i++) {
@@ -1112,13 +1279,11 @@ export function Christmas3DStage({
         attr.needsUpdate = true;
       }
 
-      // Midnight celebration auto-bursts
       if (isMidnightRef.current && occasion === 'christmas' && t > nextCelebrationBurst) {
         spawnGoldenBurst(1);
         nextCelebrationBurst = t + 1.9 + Math.random() * 1.1;
       }
 
-      // Update burst particles
       for (let i = burstParticles.length - 1; i >= 0; i--) {
         const p = burstParticles[i];
         p.life += dt;
@@ -1161,10 +1326,10 @@ export function Christmas3DStage({
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      dom.removeEventListener('touchstart', onTouchStart);
-      dom.removeEventListener('touchmove', onTouchMove);
-      dom.removeEventListener('touchend', onTouchEnd);
       controls.dispose();
+      if (gifHandle) {
+        gifHandle.dispose();
+      }
       for (const tex of disposableTextures) {
         tex.dispose();
       }
@@ -1180,7 +1345,7 @@ export function Christmas3DStage({
       });
       renderer.dispose();
     };
-  }, [mode, occasion, ownerName, photoDataUrl, autoCutout, isInsideDome]);
+  }, [mode, occasion, ownerName, recipientName, photoDataUrl, autoCutout, isInsideDome]);
 
   return (
     <div

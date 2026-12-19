@@ -25,6 +25,7 @@ export interface XmasSpaceDocument {
   id: string;
   mode: XmasMode;
   ownerName: string;
+  recipientName?: string;
   occasion: OccasionId;
   photoDataUrl?: string;
   createdAtMs: number;
@@ -35,6 +36,7 @@ export interface XmasSpaceDocument {
 export interface CreateXmasSpaceInput {
   mode: XmasMode;
   ownerName: string;
+  recipientName?: string;
   occasion?: OccasionId;
   photoDataUrl?: string;
 }

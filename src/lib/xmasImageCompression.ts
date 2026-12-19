@@ -3,10 +3,12 @@ export interface CompressedXmasPhoto {
   sizeKb: number;
   width: number;
   height: number;
+  isGif?: boolean;
 }
 
-const TARGET_MAX_BYTES = 120 * 1024; // Target <= 120 KB
-const HARD_MAX_BYTES = 150 * 1024; // Hard max 150 KB
+const TARGET_MAX_BYTES = 120 * 1024; // Target <= 120 KB for static images
+const HARD_MAX_BYTES = 150 * 1024; // Hard max 150 KB for static images
+const MAX_GIF_BYTES = 180 * 1024; // Max 180 KB for animated GIFs
 
 function dataUrlBytes(dataUrl: string): number {
   const idx = dataUrl.indexOf(',');
@@ -14,6 +16,15 @@ function dataUrlBytes(dataUrl: string): number {
   const b64 = dataUrl.slice(idx + 1);
   const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
   return Math.floor((b64.length * 3) / 4) - pad;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the selected GIF file.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -33,6 +44,24 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 }
 
 export async function compressXmasPhoto(file: File): Promise<CompressedXmasPhoto> {
+  // Preserve animated GIFs directly (without flattening onto a static JPEG canvas)
+  if (file.type === 'image/gif') {
+    if (file.size > MAX_GIF_BYTES) {
+      throw new Error(
+        'Animated GIFs must be under 180 KB. Please compress your GIF or upload a regular photo.'
+      );
+    }
+    const dataUrl = await readFileAsDataUrl(file);
+    const img = await loadImage(file).catch(() => null);
+    return {
+      dataUrl,
+      sizeKb: Math.max(1, Math.round(file.size / 1024)),
+      width: img?.naturalWidth || 0,
+      height: img?.naturalHeight || 0,
+      isGif: true,
+    };
+  }
+
   const img = await loadImage(file);
   const maxW = 840;
   const maxH = 1120;

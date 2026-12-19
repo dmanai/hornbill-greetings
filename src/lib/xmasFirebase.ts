@@ -53,9 +53,10 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
   const expiresAtMs = nowMs + XMAS_EXPIRY_MS;
   const occasion: OccasionId = input.occasion ?? 'christmas';
 
+  const trimmedRecipient = input.recipientName?.trim().slice(0, 80);
   const payload: Record<string, unknown> = {
     mode: input.mode,
-    ownerName: input.ownerName.trim() || 'Friend',
+    ownerName: input.ownerName.trim().slice(0, 80) || 'Friend',
     occasion,
     photoDataUrl: input.photoDataUrl ?? null,
     createdAt: Timestamp.fromMillis(nowMs),
@@ -63,12 +64,17 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
     expiresAt: Timestamp.fromMillis(expiresAtMs),
   };
 
+  if (trimmedRecipient) {
+    payload.recipientName = trimmedRecipient;
+  }
+
   await setDoc(doc(db, 'xmas_spaces', shortId), payload);
 
   return {
     id: shortId,
     mode: input.mode,
     ownerName: String(payload.ownerName),
+    recipientName: trimmedRecipient,
     occasion,
     photoDataUrl: input.photoDataUrl,
     createdAtMs: nowMs,
@@ -114,6 +120,10 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
         id: snap.id,
         mode,
         ownerName: String(data.ownerName || 'Friend'),
+        recipientName:
+          typeof data.recipientName === 'string' && data.recipientName.trim()
+            ? data.recipientName.trim()
+            : undefined,
         occasion: normalizeOccasion(data.occasion),
         photoDataUrl: typeof data.photoDataUrl === 'string' ? data.photoDataUrl : undefined,
         createdAtMs,

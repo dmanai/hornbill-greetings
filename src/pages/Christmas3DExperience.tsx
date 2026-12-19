@@ -1053,12 +1053,12 @@ export function Christmas3DExperience() {
               {/* Custom Photo Upload + Auto Background Cutout Toggle */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#FEF3C7]">
-                  Upload 9:16 Photo for Automatic 2D-to-4D Relief (Optional — JPEG / WebP)
+                  Upload 9:16 Photo or Animated GIF (Optional — GIF &le; 180 KB)
                 </label>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/webp,image/png,image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={handlePhotoUpload}
                   className="hidden"
                 />
