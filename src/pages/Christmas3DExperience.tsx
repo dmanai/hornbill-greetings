@@ -121,6 +121,8 @@ export function Christmas3DExperience() {
   const [autoCutout, setAutoCutout] = useState(false);
   const [recipientName, setRecipientName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [giftMessage, setGiftMessage] = useState('');
+  const [lockedHintPulse, setLockedHintPulse] = useState(false);
   const [draftPhotos, setDraftPhotos] = useState<
     Record<XmasMode, { dataUrl: string; kb: number } | null>
   >({
@@ -180,6 +182,7 @@ export function Christmas3DExperience() {
   const activeOccasionCfg = OCCASION_MAP[activeOccasion] || OCCASION_MAP.christmas;
   const activeOwnerName = isLiveSpace && space ? space.ownerName : ownerName;
   const activeRecipientName = isLiveSpace && space ? space.recipientName : recipientName;
+  const activeGiftMessage = isLiveSpace && space ? space.giftMessage : giftMessage;
   const activeDraftPhoto = draftPhotos[draftMode];
   const activePhoto = isLiveSpace && space ? space.photoDataUrl : activeDraftPhoto?.dataUrl;
   const unlockAtMs = XMAS_TREE_UNLOCK_AT_MS;
@@ -350,6 +353,12 @@ export function Christmas3DExperience() {
     return () => stopOccasionAudio();
   }, []);
 
+  const handleTapLockedBox = useCallback(() => {
+    setLockedHintPulse(true);
+    showToast('error', "Tap 'Step Inside 4D' first to open your gift.");
+    window.setTimeout(() => setLockedHintPulse(false), 1800);
+  }, []);
+
   const handleUnwrapGift = useCallback(() => {
     setIsGiftUnwrapped(true);
     setCelebrationNonce((n) => n + 1);
@@ -437,6 +446,7 @@ export function Christmas3DExperience() {
         occasion: draftOccasion,
         ownerName: ownerName.trim() || 'Friend',
         recipientName: recipientName.trim() || undefined,
+        giftMessage: draftMode === 'tree' ? giftMessage.trim() || undefined : undefined,
         photoDataUrl: draftPhotos[draftMode]?.dataUrl,
       });
       navigate(`/xmas/${created.id}`);
@@ -605,10 +615,10 @@ export function Christmas3DExperience() {
               <Clock className="w-10 h-10 text-[#FDE68A]" />
               <div className="space-y-1.5">
                 <h1 className="text-lg font-bold text-[#FEF3C7]">
-                  This 4D greeting has expired (72-hour limit)
+                  This 4D greeting has expired (48-hour limit)
                 </h1>
                 <p className="text-xs text-slate-300">
-                  Links automatically expire after 72 hours to keep storage fast and clean.
+                  Links and wishes automatically delete after 48 hours to keep storage fast and clean.
                 </p>
               </div>
               <Link
@@ -645,21 +655,21 @@ export function Christmas3DExperience() {
               celebrationNonce={celebrationNonce}
               gyroOffset={gyroOffset}
               onUnwrapGift={handleUnwrapGift}
+              onTapLockedBox={handleTapLockedBox}
               onValidSpotPick={handleValidSpotPick}
               onInvalidSpot={handleInvalidSpot}
               onSelectWish={(w) => setSelectedWish(w)}
             />
           )}
 
-          {/* Floating gold-trimmed gift tag pill + "Tap to Open Your 4D Gift" on wrapped 4D Greet box */}
+          {/* Strict 2-Step Unlock Overlay on Closed 3D Gift Box (4D Greet) */}
           {!loadingSpace &&
             !spaceExpired &&
             !spaceError &&
             activeMode === 'tree' &&
-            !isGiftUnwrapped &&
-            !isInsideDome && (
+            !isGiftUnwrapped && (
               <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex flex-col items-center gap-2 px-4">
-                <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-[#D4AF37]/75 text-[#FEF3C7] text-xs font-semibold shadow-lg">
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-[#D4AF37]/75 text-[#FEF3C7] text-xs font-semibold shadow-lg">
                   {activeRecipientName?.trim() ? (
                     <>
                       <span>For {activeRecipientName.trim()}</span>
@@ -668,13 +678,44 @@ export function Christmas3DExperience() {
                   ) : null}
                   <span>From {activeOwnerName.trim() || 'Friend'}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleUnwrapGift}
-                  className="pointer-events-auto min-h-[46px] px-5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-[#FDE68A]/70 text-[#FEF3C7] text-sm font-bold shadow-[0_0_24px_rgba(212,175,55,0.45)] active:scale-95 transition-all"
-                >
-                  🎁 Tap to Open Your 4D Gift
-                </button>
+                {!isInsideDome ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleInsideDome}
+                    className={`pointer-events-auto min-h-[46px] px-5 rounded-full bg-black/60 hover:bg-black/75 backdrop-blur-md border border-[#FDE68A]/80 text-[#FEF3C7] text-xs sm:text-sm font-bold shadow-[0_0_24px_rgba(212,175,55,0.45)] active:scale-95 transition-all ${
+                      lockedHintPulse ? 'animate-pulse ring-2 ring-[#FDE68A]' : ''
+                    }`}
+                  >
+                    ✨ Step Inside 4D to Unlock Gift
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleUnwrapGift}
+                    className="pointer-events-auto min-h-[46px] px-5 rounded-full bg-[#D97706] hover:bg-[#B45309] backdrop-blur-md border border-[#FEF3C7]/80 text-white text-sm font-bold shadow-[0_0_26px_rgba(217,119,6,0.65)] active:scale-95 transition-all"
+                  >
+                    🎁 Click to Open Gift
+                  </button>
+                )}
+              </div>
+            )}
+
+          {/* Elegant Frosted Gold-Trimmed "Message Inside the Box" Card after Unwrapping */}
+          {!loadingSpace &&
+            !spaceExpired &&
+            !spaceError &&
+            activeMode === 'tree' &&
+            isGiftUnwrapped &&
+            activeGiftMessage?.trim() && (
+              <div className="pointer-events-none absolute inset-x-4 bottom-16 z-20 flex justify-center">
+                <div className="max-w-[92%] rounded-2xl bg-black/60 backdrop-blur-md border border-[#D4AF37]/75 px-4 py-3 text-center shadow-xl">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#FDE68A] mb-1">
+                    Message Inside the Box
+                  </p>
+                  <p className="text-xs sm:text-sm text-[#FFFBEB] leading-relaxed">
+                    {activeGiftMessage.trim()}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -790,8 +831,8 @@ export function Christmas3DExperience() {
           )}
         </div>
 
-        {/* Step Inside 4D Dome & Re-wrap Action Pills */}
-        {!loadingSpace && !spaceExpired && !spaceError && (activeMode === 'nativity' || isGiftUnwrapped) && (
+        {/* Step Inside 4D & Re-wrap Action Pills */}
+        {!loadingSpace && !spaceExpired && !spaceError && (
           <div className="w-full mt-2.5 flex items-center justify-center gap-2">
             <button
               type="button"
@@ -969,7 +1010,7 @@ export function Christmas3DExperience() {
               </span>
             </div>
             <p className="text-xs text-[#CBD5E1]">
-              Drag to inspect in 360° • Pinch/scroll to zoom • Auto-expires 72h after creation
+              Drag to inspect in 360° • Pinch/scroll to zoom • Auto-deletes 48h after creation
             </p>
           </div>
 
@@ -1109,9 +1150,32 @@ export function Christmas3DExperience() {
                 />
               </div>
 
-              {/* 2-Option Gift Visual Selector (Auto-Generated default vs Optional Upload) */}
+              {/* Message Inside the Box (4D Greet) */}
+              {draftMode === 'tree' && (
+                <div className="space-y-1.5">
+                  <label htmlFor="xmasGiftMessage" className="block text-xs font-semibold text-[#CBD5E1]">
+                    Message Inside the Box (Optional)
+                  </label>
+                  <textarea
+                    id="xmasGiftMessage"
+                    rows={2}
+                    maxLength={240}
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
+                    placeholder="Write a warm surprise note revealed when the gift opens..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+                  />
+                  <div className="text-right text-[11px] text-slate-400">
+                    {giftMessage.length}/240
+                  </div>
+                </div>
+              )}
+
+              {/* 2-Option Visual Selector (Auto-Generated 3D World vs Optional Upload) */}
               <div className="space-y-2.5">
-                <span className="block text-xs font-semibold text-[#CBD5E1]">Gift Visual</span>
+                <span className="block text-xs font-semibold text-[#CBD5E1]">
+                  {draftMode === 'tree' ? 'Gift Visual' : 'Wishes Wall Visual'}
+                </span>
                 <div className="grid grid-cols-1 gap-2">
                   <button
                     type="button"
@@ -1126,7 +1190,11 @@ export function Christmas3DExperience() {
                         : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <span>✨ Auto-Generated 4D Gift (Instant • Free)</span>
+                    <span>
+                      {draftMode === 'tree'
+                        ? '✨ Auto-Generated 4D Gift (Instant • Free)'
+                        : '✨ Auto-Generated 4D Wall (Instant • Free)'}
+                    </span>
                     {!useCustomUpload && !activeDraftPhoto && (
                       <Check className="w-4 h-4 text-[#FDE68A] shrink-0" />
                     )}
@@ -1193,7 +1261,7 @@ export function Christmas3DExperience() {
                       </button>
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      JPEG / PNG / WebP (&le; 120 KB) • Animated GIF (&le; 180 KB)
+                      JPEG / PNG / WebP (&le; 120 KB) • Animated GIF (&le; 500 KB)
                     </p>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
@@ -1211,7 +1279,7 @@ export function Christmas3DExperience() {
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Remove &amp; Use Auto Gift</span>
+                        <span>Remove &amp; Use Auto 4D</span>
                       </button>
                     </div>
                   </div>

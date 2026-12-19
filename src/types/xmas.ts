@@ -26,6 +26,7 @@ export interface XmasSpaceDocument {
   mode: XmasMode;
   ownerName: string;
   recipientName?: string;
+  giftMessage?: string;
   occasion: OccasionId;
   photoDataUrl?: string;
   createdAtMs: number;
@@ -37,6 +38,7 @@ export interface CreateXmasSpaceInput {
   mode: XmasMode;
   ownerName: string;
   recipientName?: string;
+  giftMessage?: string;
   occasion?: OccasionId;
   photoDataUrl?: string;
 }
@@ -51,6 +53,7 @@ export interface XmasWishDocument {
   angle: number;
   pos3D: XmasPoint3D;
   createdAtMs: number;
+  expiresAtMs?: number;
 }
 
 export interface CreateXmasWishInput {
@@ -64,4 +67,4 @@ export interface CreateXmasWishInput {
 }
 
 export const XMAS_TREE_UNLOCK_AT_MS = new Date('2026-12-25T00:00:00+05:30').getTime();
-export const XMAS_EXPIRY_MS = 72 * 60 * 60 * 1000; // 72 hours
+export const XMAS_EXPIRY_MS = 48 * 60 * 60 * 1000; // 48 hours auto-delete

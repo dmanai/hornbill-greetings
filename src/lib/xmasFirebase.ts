@@ -54,6 +54,7 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
   const occasion: OccasionId = input.occasion ?? 'christmas';
 
   const trimmedRecipient = input.recipientName?.trim().slice(0, 80);
+  const trimmedGiftMessage = input.giftMessage?.trim().slice(0, 240);
   const payload: Record<string, unknown> = {
     mode: input.mode,
     ownerName: input.ownerName.trim().slice(0, 80) || 'Friend',
@@ -67,6 +68,9 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
   if (trimmedRecipient) {
     payload.recipientName = trimmedRecipient;
   }
+  if (trimmedGiftMessage) {
+    payload.giftMessage = trimmedGiftMessage;
+  }
 
   await setDoc(doc(db, 'xmas_spaces', shortId), payload);
 
@@ -75,6 +79,7 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
     mode: input.mode,
     ownerName: String(payload.ownerName),
     recipientName: trimmedRecipient,
+    giftMessage: trimmedGiftMessage,
     occasion,
     photoDataUrl: input.photoDataUrl,
     createdAtMs: nowMs,
@@ -124,6 +129,10 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
           typeof data.recipientName === 'string' && data.recipientName.trim()
             ? data.recipientName.trim()
             : undefined,
+        giftMessage:
+          typeof data.giftMessage === 'string' && data.giftMessage.trim()
+            ? data.giftMessage.trim()
+            : undefined,
         occasion: normalizeOccasion(data.occasion),
         photoDataUrl: typeof data.photoDataUrl === 'string' ? data.photoDataUrl : undefined,
         createdAtMs,
@@ -146,6 +155,7 @@ export async function addXmasWish(
   const sender = input.anonymous ? 'Anonymous' : input.sender.trim() || 'Friend';
   const message = input.message.trim().slice(0, 240);
 
+  const expiresAtMs = nowMs + XMAS_EXPIRY_MS;
   const payload = {
     sender: sender.slice(0, 60),
     anonymous: Boolean(input.anonymous),
@@ -159,6 +169,7 @@ export async function addXmasWish(
       z: Number(input.pos3D.z),
     },
     createdAt: Timestamp.fromMillis(nowMs),
+    expiresAt: Timestamp.fromMillis(expiresAtMs),
   };
 
   const ref = await addDoc(collection(db, 'xmas_spaces', spaceId, 'wishes'), payload);
@@ -167,6 +178,7 @@ export async function addXmasWish(
     id: ref.id,
     ...payload,
     createdAtMs: nowMs,
+    expiresAtMs,
   };
 }
 

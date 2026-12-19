@@ -8,7 +8,7 @@ export interface CompressedXmasPhoto {
 
 const TARGET_MAX_BYTES = 120 * 1024; // Target <= 120 KB for static images
 const HARD_MAX_BYTES = 150 * 1024; // Hard max 150 KB for static images
-const MAX_GIF_BYTES = 180 * 1024; // Max 180 KB for animated GIFs
+const MAX_GIF_BYTES = 500 * 1024; // Max 500 KB for animated GIFs
 
 function dataUrlBytes(dataUrl: string): number {
   const idx = dataUrl.indexOf(',');
@@ -48,7 +48,7 @@ export async function compressXmasPhoto(file: File): Promise<CompressedXmasPhoto
   if (file.type === 'image/gif') {
     if (file.size > MAX_GIF_BYTES) {
       throw new Error(
-        'Animated GIFs must be under 180 KB. Please compress your GIF or upload a regular photo.'
+        'Animated GIFs must be under 500 KB. Please compress your GIF or upload a regular photo.'
       );
     }
     const dataUrl = await readFileAsDataUrl(file);
