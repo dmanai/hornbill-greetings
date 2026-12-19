@@ -394,17 +394,21 @@ export function Christmas3DStage({
     if (!cameraPreset || !cameraRef.current || !controlsRef.current) return;
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
-    ctrl.target.set(0, 0.05, 0);
+    const isTree = mode === 'tree';
+    const targetY = isTree ? 0.22 : 0.05;
+    const dist = isTree ? 6.2 : 5.2;
+    const camY = isTree ? 0.5 : 0.35;
+    ctrl.target.set(0, targetY, 0);
 
     if (cameraPreset.view === 'front') {
-      cam.position.set(0, 0.35, 5.2);
+      cam.position.set(0, camY, dist);
     } else if (cameraPreset.view === 'back') {
-      cam.position.set(0, 0.35, -5.2);
+      cam.position.set(0, camY, -dist);
     } else {
-      cam.position.set(0, 5.4, 0.65);
+      cam.position.set(0, isTree ? 6.0 : 5.4, 0.65);
     }
     ctrl.update();
-  }, [cameraPreset]);
+  }, [cameraPreset, mode]);
 
   // Trigger extra celebratory fireworks when a new live wish arrives
   useEffect(() => {
@@ -448,8 +452,9 @@ export function Christmas3DStage({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mode === 'nativity' ? 0x070918 : 0x050814);
 
+    const isTree = mode === 'tree';
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 60);
-    camera.position.set(0, 0.35, 5.2);
+    camera.position.set(0, isTree ? 0.5 : 0.35, isTree ? 6.2 : 5.2);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -476,7 +481,7 @@ export function Christmas3DStage({
     controls.maxDistance = 8.5;
     controls.minPolarAngle = 0.08;
     controls.maxPolarAngle = Math.PI * 0.48;
-    controls.target.set(0, 0.05, 0);
+    controls.target.set(0, isTree ? 0.22 : 0.05, 0);
     controls.update();
     controlsRef.current = controls;
 

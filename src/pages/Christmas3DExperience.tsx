@@ -109,6 +109,12 @@ export function Christmas3DExperience() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const controlsSectionRef = useRef<HTMLElement | null>(null);
+
+  const handleScrollToControls = () => {
+    const target = controlsSectionRef.current ?? document.getElementById('xmas-controls');
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const activeMode: XmasMode = isLiveSpace && space ? space.mode : draftMode;
   const activePhoto = isLiveSpace && space ? space.photoDataUrl : photoDataUrl;
@@ -331,19 +337,19 @@ export function Christmas3DExperience() {
   const charmChoices = activeMode === 'nativity' ? NATIVITY_CHARMS : TREE_CHARMS;
 
   return (
-    <div className="min-h-dvh overflow-y-auto bg-[#070B16] text-[#F8FAFC] flex flex-col items-center px-3 py-4">
+    <div className="min-h-dvh overflow-y-auto bg-[#070B16] text-[#F8FAFC] flex flex-col items-center px-3 py-3">
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Top Header: ONLY HORNBILL AI STUDIO */}
-      <header className="w-full max-w-[420px] py-2 text-center">
+      <header className="w-full max-w-[420px] py-1.5 text-center">
         <span className="text-xs font-bold tracking-[0.26em] uppercase text-[#FDE68A]">
           HORNBILL AI STUDIO
         </span>
       </header>
 
-      {/* Main 3D WebGL Viewport (capped on mobile so controls stay above the fold; 9:16 on sm+) */}
+      {/* Main 9:16 3D WebGL Viewport */}
       <main className="w-full max-w-[420px] flex-1 flex flex-col items-center">
-        <div className="relative w-full h-[56dvh] max-h-[520px] sm:h-auto sm:max-h-none sm:aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/25 bg-[#050814] shadow-2xl">
+        <div className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/25 bg-[#050814] shadow-2xl">
           {loadingSpace ? (
             <div className="w-full h-full flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#FDE68A]" />
@@ -375,7 +381,7 @@ export function Christmas3DExperience() {
 
           {/* Live upward-scrolling wishes overlay ONLY for photoFirework mode */}
           {!loadingSpace && !spaceError && activeMode === 'photoFirework' && wishes.length > 0 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 overflow-hidden bg-gradient-to-t from-black/75 via-black/30 to-transparent px-3 pb-3 flex flex-col justify-end">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 overflow-hidden bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-16 flex flex-col justify-end">
               <div className="space-y-1.5 animate-[calmFadeIn_0.5s_ease-out]">
                 {wishes.slice(-5).map((w) => (
                   <div
@@ -388,10 +394,25 @@ export function Christmas3DExperience() {
               </div>
             </div>
           )}
+
+          {/* Floating Edit & Customize pill button to scroll past 3D canvas on mobile */}
+          {!loadingSpace && !spaceError && (
+            <button
+              type="button"
+              onClick={handleScrollToControls}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 min-h-[44px] px-5 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:scale-95 text-[#0F172A] text-sm font-bold shadow-[0_6px_24px_rgba(0,0,0,0.55)] border border-[#D97706]/60 whitespace-nowrap flex items-center justify-center gap-1.5 transition-all"
+            >
+              <span>Edit &amp; Customize ↓</span>
+            </button>
+          )}
         </div>
 
         {/* ALL titles, wish counters, mode switchers, camera buttons, and CTAs sit cleanly BELOW the 9:16 viewport */}
-        <section className="w-full mt-4 space-y-4">
+        <section
+          id="xmas-controls"
+          ref={controlsSectionRef}
+          className="w-full mt-4 scroll-mt-4 space-y-4"
+        >
           {/* Invalid Spot Red X Alert (outside 9:16 viewport) */}
           {invalidSpotError && (
             <div className="flex items-center gap-2 rounded-xl border border-red-500/60 bg-red-950/80 px-3.5 py-2.5 text-sm font-semibold text-red-200">
@@ -556,25 +577,12 @@ export function Christmas3DExperience() {
                 })}
               </div>
 
-              {/* Owner Name */}
-              <div className="space-y-1.5">
-                <label htmlFor="xmasOwnerName" className="block text-xs font-semibold text-[#CBD5E1]">
-                  Your Name
-                </label>
-                <input
-                  id="xmasOwnerName"
-                  type="text"
-                  maxLength={60}
-                  value={ownerName}
-                  onChange={(e) => setOwnerName(e.target.value)}
-                  placeholder="e.g. Samuel"
-                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
-                />
-              </div>
-
-              {/* Individual Photo Upload */}
+              {/* Individual Photo Upload (prominently above Your Name) */}
               {draftMode === 'photoFirework' && (
                 <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#FEF3C7]">
+                    Portrait Photo (JPEG / WebP)
+                  </label>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -586,7 +594,7 @@ export function Christmas3DExperience() {
                     type="button"
                     disabled={compressingPhoto}
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full min-h-[46px] px-4 rounded-xl border border-dashed border-[#FDE68A]/50 bg-white/5 hover:bg-white/10 text-sm font-semibold text-[#FEF3C7] flex items-center justify-center gap-2"
+                    className="w-full min-h-[48px] px-4 rounded-xl border-2 border-dashed border-[#FDE68A]/70 bg-[#FDE68A]/10 hover:bg-[#FDE68A]/15 text-sm font-semibold text-[#FEF3C7] flex items-center justify-center gap-2 transition-colors"
                   >
                     {compressingPhoto ? (
                       <>
@@ -606,6 +614,22 @@ export function Christmas3DExperience() {
                   </button>
                 </div>
               )}
+
+              {/* Owner Name */}
+              <div className="space-y-1.5">
+                <label htmlFor="xmasOwnerName" className="block text-xs font-semibold text-[#CBD5E1]">
+                  Your Name
+                </label>
+                <input
+                  id="xmasOwnerName"
+                  type="text"
+                  maxLength={60}
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  placeholder="e.g. Samuel"
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+                />
+              </div>
 
               <button
                 type="submit"
