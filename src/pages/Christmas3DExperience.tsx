@@ -25,7 +25,6 @@ import {
 } from '../components/xmas/Christmas3DStage';
 import { Toast, type ToastState } from '../components/Toast';
 import { TopModeSwitcher } from '../components/TopModeSwitcher';
-import { playBellChime } from '../lib/chimeAudio';
 import { playOccasionGreeting, stopOccasionAudio } from '../lib/occasionAudio';
 import { OCCASIONS, OCCASION_MAP, getDefaultOccasionImageUrl } from '../lib/occasions';
 import {
@@ -199,9 +198,6 @@ export function Christmas3DExperience() {
       setCelebrationNonce((n) => n + 1);
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(25);
-      }
-      if (soundEnabled) {
-        playBellChime();
       }
       const batch: FloatingReaction[] = Array.from({ length: 4 }, (_, i) => ({
         id: Date.now() + Math.floor(Math.random() * 10000) + i,
@@ -892,7 +888,9 @@ export function Christmas3DExperience() {
                   const next = !soundEnabled;
                   setSoundEnabled(next);
                   if (next) {
-                    playBellChime();
+                    if (activeMode === 'nativity' || isGiftUnwrapped) {
+                      playOccasionGreeting(activeOccasion, activeRecipientName, activeOwnerName);
+                    }
                   } else {
                     stopOccasionAudio();
                   }
