@@ -26,6 +26,7 @@ import {
 import { Toast, type ToastState } from '../components/Toast';
 import { TopModeSwitcher } from '../components/TopModeSwitcher';
 import { playBellChime } from '../lib/chimeAudio';
+import { playOccasionGreeting, stopOccasionAudio } from '../lib/occasionAudio';
 import { OCCASIONS, OCCASION_MAP, getDefaultOccasionImageUrl } from '../lib/occasions';
 import {
   addXmasWish,
@@ -117,6 +118,7 @@ export function Christmas3DExperience() {
   );
   const [draftOccasion, setDraftOccasion] = useState<OccasionId>('christmas');
   const [autoCutout, setAutoCutout] = useState(false);
+  const [recipientName, setRecipientName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [draftPhotos, setDraftPhotos] = useState<
     Record<XmasMode, { dataUrl: string; kb: number } | null>
@@ -176,6 +178,7 @@ export function Christmas3DExperience() {
   const activeOccasion: OccasionId = isLiveSpace && space ? space.occasion : draftOccasion;
   const activeOccasionCfg = OCCASION_MAP[activeOccasion] || OCCASION_MAP.christmas;
   const activeOwnerName = isLiveSpace && space ? space.ownerName : ownerName;
+  const activeRecipientName = isLiveSpace && space ? space.recipientName : recipientName;
   const activeDraftPhoto = draftPhotos[draftMode];
   const activePhoto = isLiveSpace && space ? space.photoDataUrl : activeDraftPhoto?.dataUrl;
   const unlockAtMs = XMAS_TREE_UNLOCK_AT_MS;
@@ -329,8 +332,9 @@ export function Christmas3DExperience() {
     return () => unsubscribe();
   }, [id, space]);
 
-  // Reset placement, gift box, and dome when switching modes
+  // Reset placement, gift box, dome, and cancel audio when switching modes
   useEffect(() => {
+    stopOccasionAudio();
     setPlacingMode(false);
     setInvalidSpotError(false);
     setPendingSpot(null);
@@ -340,6 +344,11 @@ export function Christmas3DExperience() {
     setWishCharmId(activeMode === 'nativity' ? 'star' : 'gift-red');
   }, [activeMode]);
 
+  // Cleanup audio on unmount
+  useEffect(() => {
+    return () => stopOccasionAudio();
+  }, []);
+
   const handleUnwrapGift = useCallback(() => {
     setIsGiftUnwrapped(true);
     setCelebrationNonce((n) => n + 1);
@@ -347,11 +356,12 @@ export function Christmas3DExperience() {
       navigator.vibrate(35);
     }
     if (soundEnabled) {
-      playBellChime();
+      playOccasionGreeting(activeOccasion, activeRecipientName, activeOwnerName);
     }
-  }, [soundEnabled]);
+  }, [soundEnabled, activeOccasion, activeRecipientName, activeOwnerName]);
 
   const handleRewrapGift = () => {
+    stopOccasionAudio();
     setIsInsideDome(false);
     setIsGiftUnwrapped(false);
   };
@@ -424,6 +434,7 @@ export function Christmas3DExperience() {
         mode: draftMode,
         occasion: draftOccasion,
         ownerName: ownerName.trim() || 'Friend',
+        recipientName: recipientName.trim() || undefined,
         photoDataUrl: draftPhotos[draftMode]?.dataUrl,
       });
       navigate(`/xmas/${created.id}`);
@@ -620,6 +631,7 @@ export function Christmas3DExperience() {
               mode={activeMode}
               occasion={activeOccasion}
               ownerName={activeOwnerName}
+              recipientName={activeRecipientName}
               wishes={wishes}
               photoDataUrl={activePhoto}
               autoCutout={autoCutout}
@@ -637,14 +649,23 @@ export function Christmas3DExperience() {
             />
           )}
 
-          {/* Floating "Tap to Open Your 4D Gift" prompt on wrapped 4D Greet box */}
+          {/* Floating gold-trimmed gift tag pill + "Tap to Open Your 4D Gift" on wrapped 4D Greet box */}
           {!loadingSpace &&
             !spaceExpired &&
             !spaceError &&
             activeMode === 'tree' &&
             !isGiftUnwrapped &&
             !isInsideDome && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex justify-center px-4">
+              <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex flex-col items-center gap-2 px-4">
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-[#D4AF37]/75 text-[#FEF3C7] text-xs font-semibold shadow-lg">
+                  {activeRecipientName?.trim() ? (
+                    <>
+                      <span>For {activeRecipientName.trim()}</span>
+                      <span className="text-[#D4AF37]">•</span>
+                    </>
+                  ) : null}
+                  <span>From {activeOwnerName.trim() || 'Friend'}</span>
+                </div>
                 <button
                   type="button"
                   onClick={handleUnwrapGift}
@@ -827,7 +848,11 @@ export function Christmas3DExperience() {
                 onClick={() => {
                   const next = !soundEnabled;
                   setSoundEnabled(next);
-                  if (next) playBellChime();
+                  if (next) {
+                    playBellChime();
+                  } else {
+                    stopOccasionAudio();
+                  }
                 }}
                 aria-label={soundEnabled ? 'Mute chime sound' : 'Enable chime sound'}
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors ${
@@ -1121,15 +1146,31 @@ export function Christmas3DExperience() {
                 </div>
               </div>
 
-              {/* Owner Name */}
+              {/* To (Recipient Name) */}
+              <div className="space-y-1.5">
+                <label htmlFor="xmasRecipientName" className="block text-xs font-semibold text-[#CBD5E1]">
+                  To (Recipient Name)
+                </label>
+                <input
+                  id="xmasRecipientName"
+                  type="text"
+                  maxLength={80}
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  placeholder="e.g. Dear Friend"
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+                />
+              </div>
+
+              {/* From (Your Name) */}
               <div className="space-y-1.5">
                 <label htmlFor="xmasOwnerName" className="block text-xs font-semibold text-[#CBD5E1]">
-                  Your Name
+                  From (Your Name)
                 </label>
                 <input
                   id="xmasOwnerName"
                   type="text"
-                  maxLength={60}
+                  maxLength={80}
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
                   placeholder="e.g. Samuel"
