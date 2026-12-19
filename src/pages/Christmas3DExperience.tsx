@@ -4,10 +4,10 @@ import {
   Check,
   Copy,
   Gift,
-  ImagePlus,
   Loader2,
   Lock,
   MessageCircle,
+  RotateCcw,
   Sparkles,
   Star,
   TreePine,
@@ -38,7 +38,6 @@ import {
 const MODE_LABELS: Record<XmasMode, string> = {
   tree: 'Christmas Tree',
   nativity: 'Birth of Jesus',
-  photoFirework: 'Individual Photo',
 };
 
 const TREE_CHARMS = [
@@ -77,15 +76,17 @@ export function Christmas3DExperience() {
   // Create/try state
   const [draftMode, setDraftMode] = useState<XmasMode>('tree');
   const [ownerName, setOwnerName] = useState('');
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
-  const [photoKb, setPhotoKb] = useState<number | null>(null);
+  const [draftPhotos, setDraftPhotos] = useState<
+    Record<XmasMode, { dataUrl: string; kb: number } | null>
+  >({
+    tree: null,
+    nativity: null,
+  });
   const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
 
   // Wishes & live state
   const [wishes, setWishes] = useState<XmasWishDocument[]>([]);
-  const [fireworkBurstNonce, setFireworkBurstNonce] = useState(0);
-  const prevWishCountRef = useRef(0);
 
   // Camera & placement state
   const [cameraPreset, setCameraPreset] = useState<CameraPresetCommand | null>(null);
@@ -117,7 +118,8 @@ export function Christmas3DExperience() {
   };
 
   const activeMode: XmasMode = isLiveSpace && space ? space.mode : draftMode;
-  const activePhoto = isLiveSpace && space ? space.photoDataUrl : photoDataUrl;
+  const activeDraftPhoto = draftPhotos[draftMode];
+  const activePhoto = isLiveSpace && space ? space.photoDataUrl : activeDraftPhoto?.dataUrl;
   const unlockAtMs = space?.unlockAtMs ?? XMAS_TREE_UNLOCK_AT_MS;
   const isTreeUnlocked = activeMode !== 'tree' || nowMs >= unlockAtMs;
 
@@ -138,7 +140,6 @@ export function Christmas3DExperience() {
       setLoadingSpace(false);
       setSpaceError(null);
       setWishes([]);
-      prevWishCountRef.current = 0;
       return;
     }
 
@@ -176,14 +177,6 @@ export function Christmas3DExperience() {
     const unsubscribe = subscribeXmasWishes(
       id,
       (nextWishes) => {
-        if (
-          space.mode === 'photoFirework' &&
-          prevWishCountRef.current > 0 &&
-          nextWishes.length > prevWishCountRef.current
-        ) {
-          setFireworkBurstNonce((n) => n + 1);
-        }
-        prevWishCountRef.current = nextWishes.length;
         setWishes(nextWishes);
       },
       () => {
@@ -213,8 +206,11 @@ export function Christmas3DExperience() {
     setCompressingPhoto(true);
     try {
       const result = await compressXmasPhoto(file);
-      setPhotoDataUrl(result.dataUrl);
-      setPhotoKb(result.sizeKb);
+      const targetMode = draftMode;
+      setDraftPhotos((prev) => ({
+        ...prev,
+        [targetMode]: { dataUrl: result.dataUrl, kb: result.sizeKb },
+      }));
       showToast('success', `Photo ready (${result.sizeKb} KB).`);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Photo compression failed.');
@@ -224,14 +220,22 @@ export function Christmas3DExperience() {
     }
   };
 
+  const handleResetPhoto = () => {
+    setDraftPhotos((prev) => ({
+      ...prev,
+      [draftMode]: null,
+    }));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    showToast(
+      'success',
+      draftMode === 'tree' ? 'Reset to default Christmas tree.' : 'Reset to default Nativity scene.'
+    );
+  };
+
   const handleCreateSpace = async (e: FormEvent) => {
     e.preventDefault();
     if (!isFirebaseConfigured) {
       showToast('error', 'Firebase is not configured. Add VITE_FIREBASE_* keys to create links.');
-      return;
-    }
-    if (draftMode === 'photoFirework' && !photoDataUrl) {
-      showToast('error', 'Please upload your portrait photo for Individual Photo mode.');
       return;
     }
 
@@ -240,7 +244,7 @@ export function Christmas3DExperience() {
       const created = await createXmasSpace({
         mode: draftMode,
         ownerName: ownerName.trim() || 'Friend',
-        photoDataUrl: draftMode === 'photoFirework' ? photoDataUrl : undefined,
+        photoDataUrl: draftPhotos[draftMode]?.dataUrl,
       });
       navigate(`/xmas/${created.id}`);
     } catch (err) {
@@ -261,12 +265,6 @@ export function Christmas3DExperience() {
   const handleInvalidSpot = () => {
     setInvalidSpotError(true);
     window.setTimeout(() => setInvalidSpotError(false), 2600);
-  };
-
-  const handleOpenLiveWishComposer = () => {
-    setPendingSpot({ yNorm: 0.5, angle: 0, pos3D: { x: 0, y: 0, z: 0 } });
-    setWishCharmId('star');
-    setComposerOpen(true);
   };
 
   const handleSubmitWish = async (e: FormEvent) => {
@@ -292,16 +290,9 @@ export function Christmas3DExperience() {
       setComposerOpen(false);
       setWishMessage('');
       setPendingSpot(null);
-      if (activeMode === 'photoFirework') {
-        setFireworkBurstNonce((n) => n + 1);
-      }
       showToast(
         'success',
-        activeMode === 'tree'
-          ? 'Gift hidden inside the 3D tree!'
-          : activeMode === 'nativity'
-            ? 'Your prayer/wish is pinned!'
-            : 'Your live Christmas wish is streaming!'
+        activeMode === 'tree' ? 'Gift hidden inside the 3D tree!' : 'Your prayer/wish is pinned!'
       );
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to save wish.');
@@ -372,27 +363,10 @@ export function Christmas3DExperience() {
               cameraPreset={cameraPreset}
               placingMode={placingMode}
               isTreeUnlocked={isTreeUnlocked}
-              fireworkBurstNonce={fireworkBurstNonce}
               onValidSpotPick={handleValidSpotPick}
               onInvalidSpot={handleInvalidSpot}
               onSelectWish={(w) => setSelectedWish(w)}
             />
-          )}
-
-          {/* Live upward-scrolling wishes overlay ONLY for photoFirework mode */}
-          {!loadingSpace && !spaceError && activeMode === 'photoFirework' && wishes.length > 0 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 overflow-hidden bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-16 flex flex-col justify-end">
-              <div className="space-y-1.5 animate-[calmFadeIn_0.5s_ease-out]">
-                {wishes.slice(-5).map((w) => (
-                  <div
-                    key={w.id}
-                    className="text-xs sm:text-sm font-medium text-[#FEF3C7] drop-shadow"
-                  >
-                    Message by {w.sender} : {w.message}
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
 
           {/* Floating Edit & Customize pill button to scroll past 3D canvas on mobile */}
@@ -503,17 +477,6 @@ export function Christmas3DExperience() {
                 </button>
               )}
 
-              {space.mode === 'photoFirework' && (
-                <button
-                  type="button"
-                  onClick={handleOpenLiveWishComposer}
-                  className="w-full min-h-[48px] rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
-                >
-                  <Sparkles className="w-5 h-5" />
-                  <span>Write a Christmas Wish (Live)</span>
-                </button>
-              )}
-
               {/* One-tap Copy Link & Share on WhatsApp */}
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -548,13 +511,12 @@ export function Christmas3DExperience() {
           {/* CREATE / TRY (/xmas) CONTROLS */}
           {!isLiveSpace && (
             <form onSubmit={handleCreateSpace} className="space-y-4">
-              {/* Mode Switcher */}
-              <div className="grid grid-cols-3 gap-2">
+              {/* Mode Switcher (2-column grid: Christmas Tree & Birth of Jesus) */}
+              <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
                     { id: 'tree', label: 'Christmas Tree', icon: TreePine },
                     { id: 'nativity', label: 'Birth of Jesus', icon: Star },
-                    { id: 'photoFirework', label: 'Individual Photo', icon: ImagePlus },
                   ] as const
                 ).map((item) => {
                   const Icon = item.icon;
@@ -564,7 +526,7 @@ export function Christmas3DExperience() {
                       key={item.id}
                       type="button"
                       onClick={() => setDraftMode(item.id)}
-                      className={`min-h-[56px] p-2 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-colors ${
+                      className={`min-h-[56px] p-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-colors ${
                         active
                           ? 'border-[#FDE68A] bg-[#FDE68A]/15 text-[#FEF3C7]'
                           : 'border-white/15 bg-white/5 text-[#CBD5E1] hover:bg-white/10'
@@ -577,24 +539,36 @@ export function Christmas3DExperience() {
                 })}
               </div>
 
-              {/* Individual Photo Upload (prominently above Your Name) */}
-              {draftMode === 'photoFirework' && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#FEF3C7]">
-                    Portrait Photo (JPEG / WebP)
-                  </label>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
+              {/* Custom Photo Upload (for BOTH Christmas Tree & Birth of Jesus, right above Your Name) */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-[#FEF3C7]">
+                  {draftMode === 'tree'
+                    ? 'Upload Christmas Tree Photo (Optional — JPEG / WebP)'
+                    : 'Upload Birth of Jesus Photo (Optional — JPEG / WebP)'}
+                </label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/webp,image/png,image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-2.5">
+                  <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 bg-[#050814] shrink-0">
+                    <img
+                      src={
+                        activeDraftPhoto?.dataUrl ||
+                        (draftMode === 'tree' ? '/xmas/royal-tree.jpg' : '/xmas/birth-of-jesus.jpg')
+                      }
+                      alt={draftMode === 'tree' ? 'Christmas Tree preview' : 'Birth of Jesus preview'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
                   <button
                     type="button"
                     disabled={compressingPhoto}
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full min-h-[48px] px-4 rounded-xl border-2 border-dashed border-[#FDE68A]/70 bg-[#FDE68A]/10 hover:bg-[#FDE68A]/15 text-sm font-semibold text-[#FEF3C7] flex items-center justify-center gap-2 transition-colors"
+                    className="flex-1 min-h-[48px] px-3.5 rounded-xl border-2 border-dashed border-[#FDE68A]/70 bg-[#FDE68A]/10 hover:bg-[#FDE68A]/15 text-xs sm:text-sm font-semibold text-[#FEF3C7] flex items-center justify-center gap-2 transition-colors"
                   >
                     {compressingPhoto ? (
                       <>
@@ -603,17 +577,29 @@ export function Christmas3DExperience() {
                       </>
                     ) : (
                       <>
-                        <Upload className="w-4 h-4" />
-                        <span>
-                          {photoDataUrl
-                            ? `Change Portrait Photo (${photoKb ?? ''} KB)`
-                            : 'Upload Your Portrait Photo'}
+                        <Upload className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          {activeDraftPhoto
+                            ? `Change Photo (${activeDraftPhoto.kb} KB)`
+                            : 'Choose Custom Photo'}
                         </span>
                       </>
                     )}
                   </button>
                 </div>
-              )}
+                {activeDraftPhoto && (
+                  <button
+                    type="button"
+                    onClick={handleResetPhoto}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>
+                      {draftMode === 'tree' ? 'Reset to Default Tree' : 'Reset to Default Nativity'}
+                    </span>
+                  </button>
+                )}
+              </div>
 
               {/* Owner Name */}
               <div className="space-y-1.5">
@@ -682,11 +668,7 @@ export function Christmas3DExperience() {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#FEF3C7]">
-                {activeMode === 'tree'
-                  ? 'Hide a Christmas Gift'
-                  : activeMode === 'nativity'
-                    ? 'Pin Your Wish to Jesus'
-                    : 'Write a Christmas Wish (Live)'}
+                {activeMode === 'tree' ? 'Hide a Christmas Gift' : 'Pin Your Wish to Jesus'}
               </h2>
               <button
                 type="button"
@@ -697,27 +679,25 @@ export function Christmas3DExperience() {
               </button>
             </div>
 
-            {activeMode !== 'photoFirework' && (
-              <div className="space-y-1.5">
-                <span className="block text-xs font-semibold text-slate-300">Choose 3D Charm</span>
-                <div className="grid grid-cols-4 gap-2">
-                  {charmChoices.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setWishCharmId(c.id)}
-                      className={`py-2 px-1.5 rounded-xl border text-xs font-semibold ${
-                        wishCharmId === c.id
-                          ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
-                          : 'border-white/15 bg-white/5 text-slate-300'
-                      }`}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-slate-300">Choose 3D Charm</span>
+              <div className="grid grid-cols-4 gap-2">
+                {charmChoices.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setWishCharmId(c.id)}
+                    className={`py-2 px-1.5 rounded-xl border text-xs font-semibold ${
+                      wishCharmId === c.id
+                        ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                        : 'border-white/15 bg-white/5 text-slate-300'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
 
             <div className="space-y-1.5">
               <label className="flex items-center gap-2 text-xs text-slate-300">

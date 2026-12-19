@@ -1,4 +1,4 @@
-export type XmasMode = 'tree' | 'nativity' | 'photoFirework';
+export type XmasMode = 'tree' | 'nativity';
 
 export interface XmasPoint3D {
   x: number;

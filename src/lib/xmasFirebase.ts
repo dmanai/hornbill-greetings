@@ -31,13 +31,10 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
   const payload: Record<string, unknown> = {
     mode: input.mode,
     ownerName: input.ownerName.trim() || 'Friend',
+    photoDataUrl: input.photoDataUrl ?? null,
     createdAt: Timestamp.fromMillis(nowMs),
     unlockAt: Timestamp.fromMillis(unlockAtMs),
   };
-
-  if (input.photoDataUrl) {
-    payload.photoDataUrl = input.photoDataUrl;
-  }
 
   await setDoc(doc(db, 'xmas_spaces', shortId), payload);
 
@@ -70,8 +67,7 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
 
     const data = snap.data();
     const rawMode = String(data.mode || 'tree');
-    const mode: XmasMode =
-      rawMode === 'nativity' || rawMode === 'photoFirework' ? rawMode : 'tree';
+    const mode: XmasMode = rawMode === 'nativity' ? 'nativity' : 'tree';
     const createdAt = data.createdAt as Timestamp | undefined;
     const unlockAt = data.unlockAt as Timestamp | undefined;
 

@@ -21,7 +21,6 @@ interface Christmas3DStageProps {
   cameraPreset: CameraPresetCommand | null;
   placingMode: boolean;
   isTreeUnlocked: boolean;
-  fireworkBurstNonce: number;
   onValidSpotPick: (spot: ValidSpotPayload) => void;
   onInvalidSpot: () => void;
   onSelectWish: (wish: XmasWishDocument) => void;
@@ -99,46 +98,6 @@ function createStoneTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createMerryChristmasBannerTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 1024, 256);
-
-    // Soft golden halo behind text
-    const bgGrad = ctx.createRadialGradient(512, 128, 30, 512, 128, 460);
-    bgGrad.addColorStop(0, 'rgba(255, 215, 110, 0.30)');
-    bgGrad.addColorStop(0.6, 'rgba(212, 175, 55, 0.10)');
-    bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, 1024, 256);
-
-    const textGrad = ctx.createLinearGradient(160, 60, 860, 190);
-    textGrad.addColorStop(0, '#FFF3B0');
-    textGrad.addColorStop(0.35, '#FFD166');
-    textGrad.addColorStop(0.65, '#FFF8D6');
-    textGrad.addColorStop(1, '#D4AF37');
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(255, 200, 60, 0.85)';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = textGrad;
-    ctx.font = '700 72px Georgia, "Times New Roman", serif';
-    ctx.fillText('MERRY CHRISTMAS', 512, 124);
-
-    ctx.shadowBlur = 10;
-    ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#FDE68A';
-    ctx.fillText('✦  PEACE • JOY • BLESSINGS  ✦', 512, 192);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function loadTreeSilhouetteTexture(url: string): Promise<THREE.CanvasTexture> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -162,33 +121,37 @@ function loadTreeSilhouetteTexture(url: string): Promise<THREE.CanvasTexture> {
       const bgR = (data[0] + data[(w - 1) * 4]) * 0.5;
       const bgG = (data[1] + data[(w - 1) * 4 + 1]) * 0.5;
       const bgB = (data[2] + data[(w - 1) * 4 + 2]) * 0.5;
+      const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      // Only mask out uniform dark backgrounds (like default royal-tree.jpg)
+      // so custom user tree photos with bright backgrounds stay intact.
+      if (bgLum < 45) {
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-        // Extract only tree silhouette; zero out dark uniform background
-        if (dist < 24 && lum < 36) {
-          data[i + 3] = 0;
-        } else if (dist < 52 && lum < 55) {
-          const t = (dist - 24) / (52 - 24);
-          data[i + 3] = Math.round(Math.max(0, Math.min(1, t)) * 255);
-        } else {
-          data[i + 3] = 255;
+          if (dist < 24 && lum < 36) {
+            data[i + 3] = 0;
+          } else if (dist < 52 && lum < 55) {
+            const t = (dist - 24) / (52 - 24);
+            data[i + 3] = Math.round(Math.max(0, Math.min(1, t)) * 255);
+          } else {
+            data[i + 3] = 255;
+          }
         }
+        ctx.putImageData(imageData, 0, 0);
       }
 
-      ctx.putImageData(imageData, 0, 0);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       resolve(tex);
     };
-    img.onerror = () => reject(new Error('Failed to load royal-tree.jpg'));
+    img.onerror = () => reject(new Error('Failed to load tree texture'));
     img.src = url;
   });
 }
@@ -366,7 +329,6 @@ export function Christmas3DStage({
   cameraPreset,
   placingMode,
   isTreeUnlocked,
-  fireworkBurstNonce,
   onValidSpotPick,
   onInvalidSpot,
   onSelectWish,
@@ -387,7 +349,6 @@ export function Christmas3DStage({
   const charmsGroupRef = useRef<THREE.Group | null>(null);
   const charmHitTargetsRef = useRef<THREE.Object3D[]>([]);
   const glowTexRef = useRef<THREE.CanvasTexture | null>(null);
-  const spawnBurstRef = useRef<((count?: number) => void) | null>(null);
 
   // Sync camera preset buttons (Front, Back, Bird's-Eye Top)
   useEffect(() => {
@@ -410,13 +371,6 @@ export function Christmas3DStage({
     ctrl.update();
   }, [cameraPreset, mode]);
 
-  // Trigger extra celebratory fireworks when a new live wish arrives
-  useEffect(() => {
-    if (fireworkBurstNonce > 0 && spawnBurstRef.current) {
-      spawnBurstRef.current(3);
-    }
-  }, [fireworkBurstNonce]);
-
   // Rebuild 3D wish charms whenever wishes or unlock state changes
   useEffect(() => {
     const charmsGroup = charmsGroupRef.current;
@@ -428,8 +382,6 @@ export function Christmas3DStage({
       charmsGroup.remove(child);
     }
     charmHitTargetsRef.current = [];
-
-    if (mode === 'photoFirework') return;
 
     for (const wish of wishes) {
       const charm = createWishCharmGroup(wish, glowTex, isTreeUnlocked, mode);
@@ -530,77 +482,7 @@ export function Christmas3DStage({
 
     // Animated references
     const oilLamps: Array<{ light: THREE.PointLight; base: number; phase: number }> = [];
-    let floatingCardGroup: THREE.Group | null = null;
     let bethlehemStar: THREE.Mesh | null = null;
-
-    // Fireworks system for photoFirework mode
-    interface Particle {
-      x: number;
-      y: number;
-      z: number;
-      vx: number;
-      vy: number;
-      vz: number;
-      life: number;
-      maxLife: number;
-      r: number;
-      g: number;
-      b: number;
-    }
-    const particles: Particle[] = [];
-    const maxParticles = 480;
-    const fwPositions = new Float32Array(maxParticles * 3);
-    const fwColors = new Float32Array(maxParticles * 3);
-    const fwGeo = new THREE.BufferGeometry();
-    fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPositions, 3));
-    fwGeo.setAttribute('color', new THREE.BufferAttribute(fwColors, 3));
-    const fwMat = new THREE.PointsMaterial({
-      size: 0.14,
-      map: glowTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const fwPoints = new THREE.Points(fwGeo, fwMat);
-
-    const spawnFireworkBurst = (burstCount = 1) => {
-      const palette = [
-        [1.0, 0.84, 0.25], // Gold
-        [1.0, 0.3, 0.35], // Crimson
-        [0.25, 0.95, 0.55], // Emerald
-        [0.45, 0.85, 1.0], // Ice blue
-        [1.0, 0.65, 0.9], // Rose
-      ];
-      for (let b = 0; b < burstCount; b++) {
-        const cx = (Math.random() - 0.5) * 3.2;
-        const cy = 0.25 + Math.random() * 1.9;
-        const cz = -0.6 - Math.random() * 1.4;
-        const col = palette[Math.floor(Math.random() * palette.length)];
-        const count = 48;
-        for (let i = 0; i < count; i++) {
-          if (particles.length >= maxParticles) particles.shift();
-          const theta = Math.random() * Math.PI * 2;
-          const phi = Math.acos(2 * Math.random() - 1);
-          const speed = 0.8 + Math.random() * 1.6;
-          particles.push({
-            x: cx,
-            y: cy,
-            z: cz,
-            vx: Math.sin(phi) * Math.cos(theta) * speed,
-            vy: Math.cos(phi) * speed + 0.35,
-            vz: Math.sin(phi) * Math.sin(theta) * speed,
-            life: 0,
-            maxLife: 1.1 + Math.random() * 0.6,
-            r: col[0],
-            g: col[1],
-            b: col[2],
-          });
-        }
-      }
-    };
-    spawnBurstRef.current = spawnFireworkBurst;
 
     // Build mode-specific 3D scene
     if (mode === 'tree') {
@@ -657,8 +539,9 @@ export function Christmas3DStage({
       treeLight.position.set(0, 0.5, 1.4);
       scene.add(treeLight);
 
-      // Wrap /xmas/royal-tree.jpg 360° around multi-layered conical tiers
-      loadTreeSilhouetteTexture('/xmas/royal-tree.jpg')
+      // Wrap custom photo or /xmas/royal-tree.jpg 360° around multi-layered conical tiers
+      const treeSourceUrl = photoDataUrl || '/xmas/royal-tree.jpg';
+      loadTreeSilhouetteTexture(treeSourceUrl)
         .then((treeTex) => {
           if (disposed) {
             treeTex.dispose();
@@ -685,10 +568,14 @@ export function Christmas3DStage({
 
             const mat = new THREE.MeshStandardMaterial({
               map: treeTex,
+              emissive: 0xffffff,
+              emissiveMap: treeTex,
+              emissiveIntensity: 0.42,
               transparent: true,
               alphaTest: 0.14,
               side: THREE.DoubleSide,
-              roughness: 0.65,
+              roughness: 0.55,
+              metalness: 0.05,
             });
             const tierMesh = new THREE.Mesh(geo, mat);
             tierMesh.position.y = t.y;
@@ -699,7 +586,7 @@ export function Christmas3DStage({
         .catch(() => {
           // Fallback: coreCone remains visible
         });
-    } else if (mode === 'nativity') {
+    } else {
       const stoneTex = createStoneTexture();
       disposableTextures.push(stoneTex);
 
@@ -740,7 +627,8 @@ export function Christmas3DStage({
       nativityHitMeshes.push(caveMesh);
 
       const loader = new THREE.TextureLoader();
-      loader.load('/xmas/birth-of-jesus.jpg', (tex) => {
+      const nativitySourceUrl = photoDataUrl || '/xmas/birth-of-jesus.jpg';
+      loader.load(nativitySourceUrl, (tex) => {
         if (disposed) {
           tex.dispose();
           return;
@@ -748,6 +636,9 @@ export function Christmas3DStage({
         tex.colorSpace = THREE.SRGBColorSpace;
         disposableTextures.push(tex);
         caveMat.map = tex;
+        caveMat.emissive = new THREE.Color(0xffffff);
+        caveMat.emissiveMap = tex;
+        caveMat.emissiveIntensity = 0.35;
         caveMat.color.setHex(0xffffff);
         caveMat.needsUpdate = true;
       });
@@ -799,79 +690,6 @@ export function Christmas3DStage({
       );
       starHalo.scale.set(1.1, 1.1, 1);
       bethlehemStar.add(starHalo);
-    } else {
-      // photoFirework mode
-      scene.add(fwPoints);
-      spawnFireworkBurst(2);
-
-      // Glowing golden "MERRY CHRISTMAS" sky banner
-      const bannerTex = createMerryChristmasBannerTexture();
-      disposableTextures.push(bannerTex);
-      const bannerMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.4, 0.85),
-        new THREE.MeshBasicMaterial({
-          map: bannerTex,
-          transparent: true,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        })
-      );
-      bannerMesh.position.set(0, 1.82, -0.55);
-      scene.add(bannerMesh);
-
-      // Floating 3D gold-framed card
-      floatingCardGroup = new THREE.Group();
-      floatingCardGroup.position.set(0, -0.05, 0.15);
-
-      const goldFrame = new THREE.Mesh(
-        new THREE.BoxGeometry(2.04, 2.64, 0.1),
-        new THREE.MeshStandardMaterial({
-          color: 0xd4af37,
-          metalness: 0.85,
-          roughness: 0.22,
-          emissive: 0x422a04,
-          emissiveIntensity: 0.25,
-        })
-      );
-      floatingCardGroup.add(goldFrame);
-
-      const photoMat = new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.4,
-        metalness: 0.05,
-      });
-      const photoPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.82, 2.42), photoMat);
-      photoPlane.position.z = 0.054;
-      floatingCardGroup.add(photoPlane);
-
-      const backPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.82, 2.42),
-        new THREE.MeshStandardMaterial({
-          color: 0x7f1d1d,
-          roughness: 0.5,
-          metalness: 0.2,
-        })
-      );
-      backPlane.position.z = -0.054;
-      backPlane.rotation.y = Math.PI;
-      floatingCardGroup.add(backPlane);
-
-      if (photoDataUrl) {
-        const loader = new THREE.TextureLoader();
-        loader.load(photoDataUrl, (tex) => {
-          if (disposed) {
-            tex.dispose();
-            return;
-          }
-          tex.colorSpace = THREE.SRGBColorSpace;
-          disposableTextures.push(tex);
-          photoMat.map = tex;
-          photoMat.color.setHex(0xffffff);
-          photoMat.needsUpdate = true;
-        });
-      }
-
-      scene.add(floatingCardGroup);
     }
 
     // Raycaster for tap-to-place and tap-to-read charms
@@ -966,15 +784,10 @@ export function Christmas3DStage({
     resizeObserver.observe(container);
 
     // Animation loop
-    let lastTime = performance.now();
-    let nextAutoFirework = 0;
-
     const animate = (now: number) => {
       if (disposed) return;
       rafId = requestAnimationFrame(animate);
 
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
       const t = now * 0.001;
 
       controls.update();
@@ -989,48 +802,6 @@ export function Christmas3DStage({
 
       if (bethlehemStar) {
         bethlehemStar.rotation.z = Math.sin(t * 0.9) * 0.08;
-      }
-
-      if (floatingCardGroup) {
-        floatingCardGroup.position.y = -0.05 + Math.sin(t * 1.2) * 0.06;
-        floatingCardGroup.rotation.y = Math.sin(t * 0.65) * 0.1;
-      }
-
-      if (mode === 'photoFirework') {
-        if (t > nextAutoFirework) {
-          spawnFireworkBurst(1);
-          nextAutoFirework = t + 1.15 + Math.random() * 0.7;
-        }
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          p.life += dt;
-          if (p.life >= p.maxLife) {
-            particles.splice(i, 1);
-            continue;
-          }
-          p.vy -= 1.25 * dt;
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.z += p.vz * dt;
-        }
-        for (let i = 0; i < maxParticles; i++) {
-          if (i < particles.length) {
-            const p = particles[i];
-            const fade = Math.max(0, 1 - p.life / p.maxLife);
-            fwPositions[i * 3] = p.x;
-            fwPositions[i * 3 + 1] = p.y;
-            fwPositions[i * 3 + 2] = p.z;
-            fwColors[i * 3] = p.r * fade;
-            fwColors[i * 3 + 1] = p.g * fade;
-            fwColors[i * 3 + 2] = p.b * fade;
-          } else {
-            fwPositions[i * 3] = 9999;
-            fwPositions[i * 3 + 1] = 9999;
-            fwPositions[i * 3 + 2] = 9999;
-          }
-        }
-        fwGeo.attributes.position.needsUpdate = true;
-        fwGeo.attributes.color.needsUpdate = true;
       }
 
       renderer.render(scene, camera);

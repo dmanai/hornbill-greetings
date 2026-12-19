@@ -161,7 +161,7 @@ export function CreatorStudio() {
           to="/xmas"
           className="block w-full rounded-2xl bg-gradient-to-r from-[#14532D] via-[#991B1B] to-[#B45309] p-3.5 text-center text-[#FFFDF7] font-semibold text-sm shadow-md hover:brightness-110 transition-all border border-[#FDE68A]/40"
         >
-          🎄 New: 3D Christmas Experiences (Christmas Tree • Birth of Jesus • Individual Photo)
+          🎄 New: 3D Christmas Experiences (Christmas Tree • Birth of Jesus)
         </Link>
 
         {/* TOP SECTION: Live Preview Card */}
