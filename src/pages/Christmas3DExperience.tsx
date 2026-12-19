@@ -134,11 +134,13 @@ export function Christmas3DExperience() {
   const [quickMessage, setQuickMessage] = useState('');
   const [sendingQuick, setSendingQuick] = useState(false);
 
-  // 4D Sensory Layer (reactions, sound, gyroscope)
+  // 4D Sensory Layer (reactions, sound, gyroscope, gift box, dome)
   const [floatingReactions, setFloatingReactions] = useState<FloatingReaction[]>([]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [gyroEnabled, setGyroEnabled] = useState(false);
   const [gyroOffset, setGyroOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isGiftUnwrapped, setIsGiftUnwrapped] = useState(false);
+  const [isInsideDome, setIsInsideDome] = useState(false);
   const lastShakeRef = useRef(0);
 
   // Camera & placement state
@@ -327,14 +329,54 @@ export function Christmas3DExperience() {
     return () => unsubscribe();
   }, [id, space]);
 
-  // Reset placement when mode changes
+  // Reset placement, gift box, and dome when switching modes
   useEffect(() => {
     setPlacingMode(false);
     setInvalidSpotError(false);
     setPendingSpot(null);
     setSelectedWish(null);
+    setIsInsideDome(false);
+    setIsGiftUnwrapped(activeMode !== 'tree');
     setWishCharmId(activeMode === 'nativity' ? 'star' : 'gift-red');
   }, [activeMode]);
+
+  const handleUnwrapGift = useCallback(() => {
+    setIsGiftUnwrapped(true);
+    setCelebrationNonce((n) => n + 1);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(35);
+    }
+    if (soundEnabled) {
+      playBellChime();
+    }
+  }, [soundEnabled]);
+
+  const handleRewrapGift = () => {
+    setIsInsideDome(false);
+    setIsGiftUnwrapped(false);
+  };
+
+  const handleToggleInsideDome = async () => {
+    const next = !isInsideDome;
+    if (next && typeof window !== 'undefined') {
+      const devOri = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (typeof devOri?.requestPermission === 'function') {
+        try {
+          const res = await devOri.requestPermission();
+          if (res === 'granted') {
+            setGyroEnabled(true);
+          }
+        } catch {
+          // Gracefully fall back to drag/auto-sway
+        }
+      } else {
+        setGyroEnabled(true);
+      }
+    }
+    setIsInsideDome(next);
+  };
 
   const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -584,26 +626,51 @@ export function Christmas3DExperience() {
               cameraPreset={cameraPreset}
               placingMode={placingMode}
               isMidnightUnlocked={isMidnightUnlocked}
+              isGiftUnwrapped={isGiftUnwrapped}
+              isInsideDome={isInsideDome}
               celebrationNonce={celebrationNonce}
               gyroOffset={gyroOffset}
+              onUnwrapGift={handleUnwrapGift}
               onValidSpotPick={handleValidSpotPick}
               onInvalidSpot={handleInvalidSpot}
               onSelectWish={(w) => setSelectedWish(w)}
             />
           )}
 
+          {/* Floating "Tap to Open Your 4D Gift" prompt on wrapped 4D Greet box */}
+          {!loadingSpace &&
+            !spaceExpired &&
+            !spaceError &&
+            activeMode === 'tree' &&
+            !isGiftUnwrapped &&
+            !isInsideDome && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex justify-center px-4">
+                <button
+                  type="button"
+                  onClick={handleUnwrapGift}
+                  className="pointer-events-auto min-h-[46px] px-5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-[#FDE68A]/70 text-[#FEF3C7] text-sm font-bold shadow-[0_0_24px_rgba(212,175,55,0.45)] active:scale-95 transition-all"
+                >
+                  🎁 Tap to Open Your 4D Gift
+                </button>
+              </div>
+            )}
+
           {/* Top Countdown Pill / Midnight Celebration Badge (Christmas) */}
           {!loadingSpace && !spaceExpired && !spaceError && activeOccasion === 'christmas' && (
-            <div className="pointer-events-none absolute top-3 inset-x-0 z-20 flex justify-center px-3">
+            <div
+              className={`pointer-events-none absolute top-3 z-20 flex px-3 ${
+                activeMode === 'nativity' ? 'left-0 justify-start' : 'inset-x-0 justify-center'
+              }`}
+            >
               {isMidnightUnlocked ? (
-                <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#D97706]/85 backdrop-blur-md border border-[#FEF3C7]/70 text-[#FFFBEB] text-xs font-extrabold tracking-[0.16em] uppercase shadow-[0_0_24px_rgba(251,191,36,0.65)]">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#D97706]/85 backdrop-blur-md border border-[#FEF3C7]/70 text-[#FFFBEB] text-[11px] font-extrabold tracking-[0.14em] uppercase shadow-[0_0_24px_rgba(251,191,36,0.65)]">
                   <Sparkles className="w-3.5 h-3.5 text-[#FEF3C7]" />
                   <span>MERRY CHRISTMAS</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-[#FDE68A]/35 text-[#FEF3C7] text-[11px] font-semibold tracking-wide shadow-lg">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-[#FDE68A]/35 text-[#FEF3C7] text-[10px] font-semibold tracking-wide shadow-lg">
                   <Lock className="w-3 h-3 text-[#FDE68A]" />
-                  <span>Dec 25 Midnight • {formatCountdown(unlockAtMs, nowMs)}</span>
+                  <span>{formatCountdown(unlockAtMs, nowMs)}</span>
                 </span>
               )}
             </div>
@@ -615,7 +682,7 @@ export function Christmas3DExperience() {
               {floatingReactions.map((item) => (
                 <span
                   key={item.id}
-                  style={{ left: `${item.leftPct}%`, bottom: '12%' }}
+                  style={{ left: `${item.leftPct}%`, bottom: '14%' }}
                   className="absolute text-2xl animate-float-up drop-shadow-lg"
                 >
                   {item.emoji}
@@ -627,7 +694,9 @@ export function Christmas3DExperience() {
           {/* YouTube Live-Style Public Comments / Greetings Overlay (Bottom-Left) */}
           {!loadingSpace && !spaceExpired && !spaceError && wishes.length > 0 && (
             <div
-              className="pointer-events-none absolute bottom-3 left-3 z-10 w-[62%] max-h-[34%] overflow-hidden flex flex-col justify-end gap-1.5"
+              className={`pointer-events-none absolute left-3 z-10 max-h-[34%] overflow-hidden flex flex-col justify-end gap-1.5 ${
+                activeMode === 'nativity' ? 'bottom-[60px] right-3' : 'bottom-3 w-[62%]'
+              }`}
               style={{
                 maskImage: 'linear-gradient(to bottom, transparent, black 28%)',
                 WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 28%)',
@@ -636,7 +705,7 @@ export function Christmas3DExperience() {
               {wishes.slice(-6).map((w) => (
                 <div
                   key={w.id}
-                  className="inline-block max-w-full rounded-xl bg-black/50 backdrop-blur-sm border border-white/15 px-2.5 py-1 text-[11px] leading-snug text-[#FFFDF7] shadow-sm break-words"
+                  className="inline-block max-w-fit rounded-xl bg-black/50 backdrop-blur-sm border border-white/15 px-2.5 py-1 text-[11px] leading-snug text-[#FFFDF7] shadow-sm break-words"
                 >
                   <span className="font-bold text-[#FDE68A]">{w.sender}:</span>{' '}
                   <span>{w.message}</span>
@@ -645,17 +714,84 @@ export function Christmas3DExperience() {
             </div>
           )}
 
-          {/* Compact Edit & Customize pill button anchored at Bottom-Right */}
+          {/* Transparent Live Chat Composer INSIDE bottom of 9:16 stage for 4D Wishes */}
+          {!loadingSpace && !spaceExpired && !spaceError && activeMode === 'nativity' && (
+            <form
+              onSubmit={handleQuickGreetingSubmit}
+              className="pointer-events-auto absolute bottom-2.5 inset-x-2.5 z-20 min-h-[44px] flex items-center gap-1.5 rounded-full backdrop-blur-md bg-black/35 border border-white/15 px-2 py-1 shadow-lg"
+            >
+              <input
+                type="text"
+                maxLength={32}
+                value={quickSender}
+                onChange={(e) => setQuickSender(e.target.value)}
+                placeholder="Name"
+                aria-label="Your name"
+                className="w-[28%] min-h-[36px] px-2.5 rounded-full bg-white/10 border border-white/10 text-[11px] text-white placeholder:text-slate-300 focus:outline-none focus:border-[#FDE68A]"
+              />
+              <input
+                type="text"
+                maxLength={240}
+                value={quickMessage}
+                onChange={(e) => setQuickMessage(e.target.value)}
+                placeholder="Write a live wish..."
+                aria-label="Live wish message"
+                className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-full bg-white/10 border border-white/10 text-[11px] text-white placeholder:text-slate-300 focus:outline-none focus:border-[#FDE68A]"
+              />
+              <button
+                type="submit"
+                disabled={sendingQuick}
+                aria-label="Send live wish"
+                className="w-9 h-9 rounded-full bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(217,119,6,0.7)] transition-colors"
+              >
+                {sendingQuick ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+              </button>
+            </form>
+          )}
+
+          {/* Compact Edit & Customize pill (top-right in 4D Wishes so it never hits chat bar; bottom-right in 4D Greet) */}
           {!loadingSpace && !spaceExpired && !spaceError && (
             <button
               type="button"
               onClick={handleScrollToControls}
-              className="absolute bottom-3 right-3 z-20 min-h-[40px] px-3.5 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:scale-95 text-[#0F172A] text-xs font-bold shadow-[0_6px_20px_rgba(0,0,0,0.55)] border border-[#D97706]/60 whitespace-nowrap flex items-center justify-center gap-1 transition-all"
+              className={`absolute right-3 z-20 min-h-[38px] px-3 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:scale-95 text-[#0F172A] text-[11px] font-bold shadow-[0_6px_20px_rgba(0,0,0,0.55)] border border-[#D97706]/60 whitespace-nowrap flex items-center justify-center gap-1 transition-all ${
+                activeMode === 'nativity' ? 'top-3' : 'bottom-3'
+              }`}
             >
               <span>Edit &amp; Customize ↓</span>
             </button>
           )}
         </div>
+
+        {/* Step Inside 4D Dome & Re-wrap Action Pills */}
+        {!loadingSpace && !spaceExpired && !spaceError && (activeMode === 'nativity' || isGiftUnwrapped) && (
+          <div className="w-full mt-2.5 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleInsideDome}
+              className={`flex-1 min-h-[42px] px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                isInsideDome
+                  ? 'border-[#FDE68A] bg-[#D97706] text-white shadow-[0_0_18px_rgba(217,119,6,0.5)]'
+                  : 'border-[#FDE68A]/50 bg-[#FDE68A]/15 hover:bg-[#FDE68A]/25 text-[#FEF3C7]'
+              }`}
+            >
+              <span>{isInsideDome ? 'Exit 4D Dome' : '✨ Step Inside 4D'}</span>
+            </button>
+            {activeMode === 'tree' && isGiftUnwrapped && (
+              <button
+                type="button"
+                onClick={handleRewrapGift}
+                className="min-h-[42px] px-3.5 rounded-full border border-white/15 bg-white/10 hover:bg-white/15 text-xs font-bold text-[#FEF3C7] whitespace-nowrap transition-colors"
+              >
+                🎁 Re-wrap
+              </button>
+            )}
+          </div>
+        )}
 
         {/* 1-Tap 4D Reaction Bar + Sound Toggle + Gyroscope Tilt */}
         {!loadingSpace && !spaceExpired && !spaceError && (
@@ -706,38 +842,40 @@ export function Christmas3DExperience() {
           </div>
         )}
 
-        {/* Sleek 1-Row Live Greeting Composer (Right below the 9:16 stage) */}
-        <form
-          onSubmit={handleQuickGreetingSubmit}
-          className="w-full mt-2.5 flex items-center gap-1.5 rounded-2xl border border-[#FDE68A]/25 bg-white/5 p-1.5 backdrop-blur-sm"
-        >
-          <input
-            type="text"
-            maxLength={32}
-            value={quickSender}
-            onChange={(e) => setQuickSender(e.target.value)}
-            placeholder="Name"
-            aria-label="Your name"
-            className="w-24 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
-          />
-          <input
-            type="text"
-            maxLength={240}
-            value={quickMessage}
-            onChange={(e) => setQuickMessage(e.target.value)}
-            placeholder="Send a Live Greeting..."
-            aria-label="Live greeting message"
-            className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
-          />
-          <button
-            type="submit"
-            disabled={sendingQuick}
-            aria-label="Send greeting"
-            className="min-h-[48px] px-3.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-1 shrink-0 transition-colors"
+        {/* Sleek 1-Row Live Greeting Composer (Below stage for 4D Greet only; 4D Wishes uses inside transparent bar) */}
+        {activeMode === 'tree' && (
+          <form
+            onSubmit={handleQuickGreetingSubmit}
+            className="w-full mt-2.5 flex items-center gap-1.5 rounded-2xl border border-[#FDE68A]/25 bg-white/5 p-1.5 backdrop-blur-sm"
           >
-            {sendingQuick ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          </button>
-        </form>
+            <input
+              type="text"
+              maxLength={32}
+              value={quickSender}
+              onChange={(e) => setQuickSender(e.target.value)}
+              placeholder="Name"
+              aria-label="Your name"
+              className="w-24 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+            />
+            <input
+              type="text"
+              maxLength={240}
+              value={quickMessage}
+              onChange={(e) => setQuickMessage(e.target.value)}
+              placeholder="Send a Live Greeting..."
+              aria-label="Live greeting message"
+              className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
+            />
+            <button
+              type="submit"
+              disabled={sendingQuick}
+              aria-label="Send greeting"
+              className="min-h-[48px] px-3.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-1 shrink-0 transition-colors"
+            >
+              {sendingQuick ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            </button>
+          </form>
+        )}
 
         {/* ALL titles, wish counters, mode switchers, camera buttons, and CTAs sit cleanly BELOW the 9:16 viewport */}
         <section
