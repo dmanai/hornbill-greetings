@@ -331,7 +331,7 @@ export function Christmas3DExperience() {
   const charmChoices = activeMode === 'nativity' ? NATIVITY_CHARMS : TREE_CHARMS;
 
   return (
-    <div className="min-h-screen bg-[#070B16] text-[#F8FAFC] flex flex-col items-center px-3 py-4">
+    <div className="min-h-dvh overflow-y-auto bg-[#070B16] text-[#F8FAFC] flex flex-col items-center px-3 py-4">
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Top Header: ONLY HORNBILL AI STUDIO */}
@@ -341,9 +341,9 @@ export function Christmas3DExperience() {
         </span>
       </header>
 
-      {/* Main 9:16 3D WebGL Viewport (zero text clutter inside the 3D frame) */}
+      {/* Main 3D WebGL Viewport (capped on mobile so controls stay above the fold; 9:16 on sm+) */}
       <main className="w-full max-w-[420px] flex-1 flex flex-col items-center">
-        <div className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/25 bg-[#050814] shadow-2xl">
+        <div className="relative w-full h-[56dvh] max-h-[520px] sm:h-auto sm:max-h-none sm:aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/25 bg-[#050814] shadow-2xl">
           {loadingSpace ? (
             <div className="w-full h-full flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#FDE68A]" />
