@@ -12,9 +12,11 @@ import {
 } from 'firebase/firestore';
 import { generateShortId, getFirestoreDb, isFirebaseConfigured } from './firebase';
 import {
+  XMAS_EXPIRY_MS,
   XMAS_TREE_UNLOCK_AT_MS,
   type CreateXmasSpaceInput,
   type CreateXmasWishInput,
+  type OccasionId,
   type XmasMode,
   type XmasSpaceDocument,
   type XmasWishDocument,
@@ -22,18 +24,43 @@ import {
 
 export { isFirebaseConfigured };
 
+const VALID_OCCASIONS: ReadonlySet<string> = new Set([
+  'christmas',
+  'new_year',
+  'birthday',
+  'republic_day',
+  'independence_day',
+  'nagaland_statehood_day',
+  'eid',
+  'good_friday',
+  'easter_sunday',
+  'fathers_day',
+  'mothers_day',
+  'friendship_day',
+  'childrens_day',
+]);
+
+function normalizeOccasion(raw: unknown): OccasionId {
+  const s = String(raw || 'christmas');
+  return VALID_OCCASIONS.has(s) ? (s as OccasionId) : 'christmas';
+}
+
 export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<XmasSpaceDocument> {
   const db = getFirestoreDb();
   const shortId = generateShortId(8);
   const nowMs = Date.now();
   const unlockAtMs = input.mode === 'tree' ? XMAS_TREE_UNLOCK_AT_MS : nowMs;
+  const expiresAtMs = nowMs + XMAS_EXPIRY_MS;
+  const occasion: OccasionId = input.occasion ?? 'christmas';
 
   const payload: Record<string, unknown> = {
     mode: input.mode,
     ownerName: input.ownerName.trim() || 'Friend',
+    occasion,
     photoDataUrl: input.photoDataUrl ?? null,
     createdAt: Timestamp.fromMillis(nowMs),
     unlockAt: Timestamp.fromMillis(unlockAtMs),
+    expiresAt: Timestamp.fromMillis(expiresAtMs),
   };
 
   await setDoc(doc(db, 'xmas_spaces', shortId), payload);
@@ -42,14 +69,17 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
     id: shortId,
     mode: input.mode,
     ownerName: String(payload.ownerName),
+    occasion,
     photoDataUrl: input.photoDataUrl,
     createdAtMs: nowMs,
     unlockAtMs,
+    expiresAtMs,
   };
 }
 
 export type FetchXmasSpaceResult =
   | { status: 'ok'; space: XmasSpaceDocument }
+  | { status: 'expired' }
   | { status: 'not_found' }
   | { status: 'error'; message: string };
 
@@ -70,6 +100,13 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
     const mode: XmasMode = rawMode === 'nativity' ? 'nativity' : 'tree';
     const createdAt = data.createdAt as Timestamp | undefined;
     const unlockAt = data.unlockAt as Timestamp | undefined;
+    const expiresAt = data.expiresAt as Timestamp | undefined;
+    const createdAtMs = createdAt ? createdAt.toMillis() : Date.now();
+    const expiresAtMs = expiresAt ? expiresAt.toMillis() : undefined;
+
+    if (expiresAtMs && expiresAtMs <= Date.now()) {
+      return { status: 'expired' };
+    }
 
     return {
       status: 'ok',
@@ -77,13 +114,15 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
         id: snap.id,
         mode,
         ownerName: String(data.ownerName || 'Friend'),
+        occasion: normalizeOccasion(data.occasion),
         photoDataUrl: typeof data.photoDataUrl === 'string' ? data.photoDataUrl : undefined,
-        createdAtMs: createdAt ? createdAt.toMillis() : Date.now(),
+        createdAtMs,
         unlockAtMs: unlockAt ? unlockAt.toMillis() : XMAS_TREE_UNLOCK_AT_MS,
+        expiresAtMs,
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to load 3D Christmas experience.';
+    const message = err instanceof Error ? err.message : 'Unable to load 4D greeting.';
     return { status: 'error', message };
   }
 }

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Check,
+  Clock,
   Copy,
   Gift,
   Loader2,
@@ -9,10 +10,12 @@ import {
   MessageCircle,
   RotateCcw,
   Send,
+  Smartphone,
   Sparkles,
   Star,
-  TreePine,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +24,8 @@ import {
   type ValidSpotPayload,
 } from '../components/xmas/Christmas3DStage';
 import { Toast, type ToastState } from '../components/Toast';
+import { playBellChime } from '../lib/chimeAudio';
+import { OCCASIONS, OCCASION_MAP, getDefaultOccasionImageUrl } from '../lib/occasions';
 import {
   addXmasWish,
   createXmasSpace,
@@ -31,15 +36,18 @@ import {
 import { compressXmasPhoto } from '../lib/xmasImageCompression';
 import {
   XMAS_TREE_UNLOCK_AT_MS,
+  type OccasionId,
   type XmasMode,
   type XmasSpaceDocument,
   type XmasWishDocument,
 } from '../types/xmas';
 
 const MODE_LABELS: Record<XmasMode, string> = {
-  tree: 'Christmas Tree',
-  nativity: 'Birth of Jesus',
+  tree: '4D Greeting Card',
+  nativity: 'Live Wishes Wall',
 };
+
+const REACTION_EMOJIS = ['❤️', '✨', '🎄', '🎉'] as const;
 
 const TREE_CHARMS = [
   { id: 'gift-red', label: 'Red Gift' },
@@ -53,6 +61,12 @@ const NATIVITY_CHARMS = [
   { id: 'candle', label: 'Candle' },
   { id: 'dove', label: 'Dove' },
 ];
+
+interface FloatingReaction {
+  id: number;
+  emoji: string;
+  leftPct: number;
+}
 
 function formatCountdown(targetMs: number, nowMs: number): string {
   const diff = Math.max(0, targetMs - nowMs);
@@ -72,11 +86,14 @@ export function Christmas3DExperience() {
 
   // Space state
   const [loadingSpace, setLoadingSpace] = useState(Boolean(id));
+  const [spaceExpired, setSpaceExpired] = useState(false);
   const [spaceError, setSpaceError] = useState<string | null>(null);
   const [space, setSpace] = useState<XmasSpaceDocument | null>(null);
 
   // Create/try state
   const [draftMode, setDraftMode] = useState<XmasMode>('tree');
+  const [draftOccasion, setDraftOccasion] = useState<OccasionId>('christmas');
+  const [autoCutout, setAutoCutout] = useState(false);
   const [ownerName, setOwnerName] = useState('');
   const [draftPhotos, setDraftPhotos] = useState<
     Record<XmasMode, { dataUrl: string; kb: number } | null>
@@ -87,12 +104,19 @@ export function Christmas3DExperience() {
   const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
 
-  // Wishes & live state
+  // Wishes & 4D live state
   const [wishes, setWishes] = useState<XmasWishDocument[]>([]);
   const [celebrationNonce, setCelebrationNonce] = useState(0);
   const [quickSender, setQuickSender] = useState('');
   const [quickMessage, setQuickMessage] = useState('');
   const [sendingQuick, setSendingQuick] = useState(false);
+
+  // 4D Sensory Layer (reactions, sound, gyroscope)
+  const [floatingReactions, setFloatingReactions] = useState<FloatingReaction[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
+  const [gyroOffset, setGyroOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastShakeRef = useRef(0);
 
   // Camera & placement state
   const [cameraPreset, setCameraPreset] = useState<CameraPresetCommand | null>(null);
@@ -124,26 +148,109 @@ export function Christmas3DExperience() {
   };
 
   const activeMode: XmasMode = isLiveSpace && space ? space.mode : draftMode;
+  const activeOccasion: OccasionId = isLiveSpace && space ? space.occasion : draftOccasion;
+  const activeOccasionCfg = OCCASION_MAP[activeOccasion] || OCCASION_MAP.christmas;
+  const activeOwnerName = isLiveSpace && space ? space.ownerName : ownerName;
   const activeDraftPhoto = draftPhotos[draftMode];
   const activePhoto = isLiveSpace && space ? space.photoDataUrl : activeDraftPhoto?.dataUrl;
   const unlockAtMs = XMAS_TREE_UNLOCK_AT_MS;
   const isMidnightUnlocked = nowMs >= unlockAtMs;
-  const isTreeUnlocked = activeMode !== 'tree' || isMidnightUnlocked;
+  const isTreeUnlocked = activeMode !== 'tree' || activeOccasion !== 'christmas' || isMidnightUnlocked;
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ id: Date.now(), type, message });
   };
 
-  // Update clock every 1s for accurate Dec 24 midnight countdown & auto-unlock
+  // Trigger 4D burst + floating emoji + haptic + optional Web Audio bell chime
+  const trigger4DPulse = useCallback(
+    (emoji = '✨') => {
+      setCelebrationNonce((n) => n + 1);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(25);
+      }
+      if (soundEnabled) {
+        playBellChime();
+      }
+      const batch: FloatingReaction[] = Array.from({ length: 4 }, (_, i) => ({
+        id: Date.now() + Math.floor(Math.random() * 10000) + i,
+        emoji,
+        leftPct: 16 + Math.random() * 68,
+      }));
+      setFloatingReactions((prev) => [...prev.slice(-16), ...batch]);
+      window.setTimeout(() => {
+        const ids = new Set(batch.map((b) => b.id));
+        setFloatingReactions((prev) => prev.filter((item) => !ids.has(item.id)));
+      }, 1950);
+    },
+    [soundEnabled]
+  );
+
+  // Update clock every 1s for accurate countdown & auto-unlock
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
+  // DeviceOrientation listener when 4D Tilt is enabled
+  useEffect(() => {
+    if (!gyroEnabled || typeof window === 'undefined') return;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      const gamma = e.gamma ?? 0; // left/right tilt (-90..90)
+      const beta = (e.beta ?? 45) - 45; // front/back tilt
+      setGyroOffset({
+        x: Math.max(-1, Math.min(1, gamma / 28)),
+        y: Math.max(-1, Math.min(1, beta / 28)),
+      });
+    };
+    window.addEventListener('deviceorientation', onOrientation);
+    return () => window.removeEventListener('deviceorientation', onOrientation);
+  }, [gyroEnabled]);
+
+  // Shake detection (devicemotion) for 4D pulse burst
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onMotion = (e: DeviceMotionEvent) => {
+      const acc = e.accelerationIncludingGravity;
+      if (!acc) return;
+      const mag = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
+      const now = Date.now();
+      if (mag > 22 && now - lastShakeRef.current > 1200) {
+        lastShakeRef.current = now;
+        trigger4DPulse('✨');
+      }
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [trigger4DPulse]);
+
+  const handleEnableGyro = async () => {
+    if (typeof window === 'undefined') return;
+    const devOri = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (typeof devOri?.requestPermission === 'function') {
+      try {
+        const res = await devOri.requestPermission();
+        if (res === 'granted') {
+          setGyroEnabled(true);
+          showToast('success', '4D Tilt enabled! Gently tilt your phone.');
+        } else {
+          showToast('error', 'Motion permission denied.');
+        }
+      } catch {
+        showToast('error', 'Could not enable 4D Tilt.');
+      }
+    } else {
+      setGyroEnabled((prev) => !prev);
+      showToast('success', !gyroEnabled ? '4D Tilt enabled!' : '4D Tilt paused.');
+    }
+  };
+
   // Load space by id when on /xmas/:id
   useEffect(() => {
     if (!id) {
       setSpace(null);
+      setSpaceExpired(false);
       setLoadingSpace(false);
       setSpaceError(null);
       setWishes([]);
@@ -152,6 +259,7 @@ export function Christmas3DExperience() {
 
     let cancelled = false;
     setLoadingSpace(true);
+    setSpaceExpired(false);
     setSpaceError(null);
 
     if (!isFirebaseConfigured) {
@@ -165,8 +273,10 @@ export function Christmas3DExperience() {
       setLoadingSpace(false);
       if (res.status === 'ok') {
         setSpace(res.space);
+      } else if (res.status === 'expired') {
+        setSpaceExpired(true);
       } else if (res.status === 'not_found') {
-        setSpaceError('This 3D Christmas link was not found.');
+        setSpaceError('This 4D greeting link was not found.');
       } else {
         setSpaceError(res.message);
       }
@@ -233,10 +343,7 @@ export function Christmas3DExperience() {
       [draftMode]: null,
     }));
     if (fileInputRef.current) fileInputRef.current.value = '';
-    showToast(
-      'success',
-      draftMode === 'tree' ? 'Reset to default Christmas tree.' : 'Reset to default Nativity scene.'
-    );
+    showToast('success', 'Reset to default template artwork.');
   };
 
   const handleCreateSpace = async (e: FormEvent) => {
@@ -250,12 +357,13 @@ export function Christmas3DExperience() {
     try {
       const created = await createXmasSpace({
         mode: draftMode,
+        occasion: draftOccasion,
         ownerName: ownerName.trim() || 'Friend',
         photoDataUrl: draftPhotos[draftMode]?.dataUrl,
       });
       navigate(`/xmas/${created.id}`);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Could not create 3D link.');
+      showToast('error', err instanceof Error ? err.message : 'Could not create 4D link.');
     } finally {
       setCreatingSpace(false);
     }
@@ -279,7 +387,7 @@ export function Christmas3DExperience() {
     if (!id || !pendingSpot) return;
     const trimmedMsg = wishMessage.trim();
     if (!trimmedMsg) {
-      showToast('error', 'Please write a short Christmas message.');
+      showToast('error', 'Please write a short message.');
       return;
     }
 
@@ -297,10 +405,8 @@ export function Christmas3DExperience() {
       setComposerOpen(false);
       setWishMessage('');
       setPendingSpot(null);
-      showToast(
-        'success',
-        activeMode === 'tree' ? 'Gift hidden inside the 3D tree!' : 'Your prayer/wish is pinned!'
-      );
+      trigger4DPulse('✨');
+      showToast('success', 'Your wish is pinned to the 4D card!');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to save wish.');
     } finally {
@@ -318,7 +424,7 @@ export function Christmas3DExperience() {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      showToast('success', '3D Christmas link copied!');
+      showToast('success', '4D greeting link copied!');
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       showToast('error', 'Could not copy link.');
@@ -334,7 +440,6 @@ export function Christmas3DExperience() {
     }
     const senderName = quickSender.trim() || 'Guest';
 
-    // On /xmas preview (no space id yet), show immediately in the live overlay
     if (!id || !isFirebaseConfigured) {
       const previewWish: XmasWishDocument = {
         id: `preview-${Date.now()}`,
@@ -349,7 +454,7 @@ export function Christmas3DExperience() {
       };
       setWishes((prev) => [...prev, previewWish]);
       setQuickMessage('');
-      setCelebrationNonce((n) => n + 1);
+      trigger4DPulse('🎉');
       return;
     }
 
@@ -365,7 +470,7 @@ export function Christmas3DExperience() {
         pos3D: { x: 0, y: 0, z: 0 },
       });
       setQuickMessage('');
-      setCelebrationNonce((n) => n + 1);
+      trigger4DPulse('🎉');
       showToast('success', 'Live greeting sent!');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Could not send greeting.');
@@ -377,11 +482,12 @@ export function Christmas3DExperience() {
   const handleShareWhatsApp = () => {
     if (!shareUrl) return;
     const label = space?.ownerName ? `${space.ownerName}'s` : 'this';
-    const text = `🎄 Open ${label} 3D Christmas Experience & leave your wish:\n${shareUrl}`;
+    const text = `✨ Open ${label} 4D ${activeOccasionCfg.label} Greeting & leave your wish:\n${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   const charmChoices = activeMode === 'nativity' ? NATIVITY_CHARMS : TREE_CHARMS;
+  const previewFallback = getDefaultOccasionImageUrl(draftOccasion, draftMode);
 
   return (
     <div className="min-h-dvh overflow-y-auto bg-[#070B16] text-[#F8FAFC] flex flex-col items-center px-3 py-3">
@@ -394,7 +500,7 @@ export function Christmas3DExperience() {
         </span>
       </header>
 
-      {/* Main 9:16 3D WebGL Viewport with Champagne-Gold Studio Backdrop */}
+      {/* Main 9:16 4D WebGL Viewport with Champagne-Gold Studio Backdrop */}
       <main className="w-full max-w-[420px] flex-1 flex flex-col items-center">
         <div
           className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#FDE68A]/30 shadow-2xl"
@@ -407,6 +513,24 @@ export function Christmas3DExperience() {
             <div className="w-full h-full flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#FDE68A]" />
             </div>
+          ) : spaceExpired ? (
+            <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center gap-4">
+              <Clock className="w-10 h-10 text-[#FDE68A]" />
+              <div className="space-y-1.5">
+                <h1 className="text-lg font-bold text-[#FEF3C7]">
+                  This 4D greeting has expired (72-hour limit)
+                </h1>
+                <p className="text-xs text-slate-300">
+                  Links automatically expire after 72 hours to keep storage fast and clean.
+                </p>
+              </div>
+              <Link
+                to="/xmas"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold inline-flex items-center justify-center"
+              >
+                Create a New Greeting
+              </Link>
+            </div>
           ) : spaceError ? (
             <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center gap-3">
               <p className="text-sm text-red-300">{spaceError}</p>
@@ -414,26 +538,30 @@ export function Christmas3DExperience() {
                 to="/xmas"
                 className="px-4 py-2 rounded-xl bg-[#D97706] text-white text-sm font-semibold"
               >
-                Create Your Own 3D Experience
+                Create a New Greeting
               </Link>
             </div>
           ) : (
             <Christmas3DStage
               mode={activeMode}
+              occasion={activeOccasion}
+              ownerName={activeOwnerName}
               wishes={wishes}
               photoDataUrl={activePhoto}
+              autoCutout={autoCutout}
               cameraPreset={cameraPreset}
               placingMode={placingMode}
               isMidnightUnlocked={isMidnightUnlocked}
               celebrationNonce={celebrationNonce}
+              gyroOffset={gyroOffset}
               onValidSpotPick={handleValidSpotPick}
               onInvalidSpot={handleInvalidSpot}
               onSelectWish={(w) => setSelectedWish(w)}
             />
           )}
 
-          {/* Top Countdown Pill / Midnight Celebration Badge */}
-          {!loadingSpace && !spaceError && (
+          {/* Top Countdown Pill / Midnight Celebration Badge (Christmas) */}
+          {!loadingSpace && !spaceExpired && !spaceError && activeOccasion === 'christmas' && (
             <div className="pointer-events-none absolute top-3 inset-x-0 z-20 flex justify-center px-3">
               {isMidnightUnlocked ? (
                 <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#D97706]/85 backdrop-blur-md border border-[#FEF3C7]/70 text-[#FFFBEB] text-xs font-extrabold tracking-[0.16em] uppercase shadow-[0_0_24px_rgba(251,191,36,0.65)]">
@@ -449,8 +577,23 @@ export function Christmas3DExperience() {
             </div>
           )}
 
+          {/* Floating 4D Reaction Emojis */}
+          {floatingReactions.length > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+              {floatingReactions.map((item) => (
+                <span
+                  key={item.id}
+                  style={{ left: `${item.leftPct}%`, bottom: '12%' }}
+                  className="absolute text-2xl animate-float-up drop-shadow-lg"
+                >
+                  {item.emoji}
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* YouTube Live-Style Public Comments / Greetings Overlay (Bottom-Left) */}
-          {!loadingSpace && !spaceError && wishes.length > 0 && (
+          {!loadingSpace && !spaceExpired && !spaceError && wishes.length > 0 && (
             <div
               className="pointer-events-none absolute bottom-3 left-3 z-10 w-[62%] max-h-[34%] overflow-hidden flex flex-col justify-end gap-1.5"
               style={{
@@ -471,7 +614,7 @@ export function Christmas3DExperience() {
           )}
 
           {/* Compact Edit & Customize pill button anchored at Bottom-Right */}
-          {!loadingSpace && !spaceError && (
+          {!loadingSpace && !spaceExpired && !spaceError && (
             <button
               type="button"
               onClick={handleScrollToControls}
@@ -482,10 +625,59 @@ export function Christmas3DExperience() {
           )}
         </div>
 
-        {/* Sleek 1-Row Live Christmas Greeting Composer (Right below the 9:16 stage) */}
+        {/* 1-Tap 4D Reaction Bar + Sound Toggle + Gyroscope Tilt */}
+        {!loadingSpace && !spaceExpired && !spaceError && (
+          <div className="w-full mt-2.5 flex items-center justify-between gap-1.5 rounded-2xl border border-white/10 bg-white/5 px-2 py-1.5">
+            <div className="flex items-center gap-1">
+              {REACTION_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => trigger4DPulse(emoji)}
+                  aria-label={`Send ${emoji} reaction`}
+                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 text-base flex items-center justify-center transition-all"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleEnableGyro}
+                className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                  gyroEnabled
+                    ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>{gyroEnabled ? '4D On' : '4D Tilt'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  if (next) playBellChime();
+                }}
+                aria-label={soundEnabled ? 'Mute chime sound' : 'Enable chime sound'}
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors ${
+                  soundEnabled
+                    ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Sleek 1-Row Live Greeting Composer (Right below the 9:16 stage) */}
         <form
           onSubmit={handleQuickGreetingSubmit}
-          className="w-full mt-3 flex items-center gap-1.5 rounded-2xl border border-[#FDE68A]/25 bg-white/5 p-1.5 backdrop-blur-sm"
+          className="w-full mt-2.5 flex items-center gap-1.5 rounded-2xl border border-[#FDE68A]/25 bg-white/5 p-1.5 backdrop-blur-sm"
         >
           <input
             type="text"
@@ -501,8 +693,8 @@ export function Christmas3DExperience() {
             maxLength={240}
             value={quickMessage}
             onChange={(e) => setQuickMessage(e.target.value)}
-            placeholder="Send a Live Christmas Greeting..."
-            aria-label="Live Christmas greeting message"
+            placeholder="Send a Live Greeting..."
+            aria-label="Live greeting message"
             className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
           />
           <button
@@ -521,22 +713,18 @@ export function Christmas3DExperience() {
           ref={controlsSectionRef}
           className="w-full mt-4 scroll-mt-4 space-y-4"
         >
-          {/* Invalid Spot Red X Alert (outside 9:16 viewport) */}
+          {/* Invalid Spot Red X Alert */}
           {invalidSpotError && (
             <div className="flex items-center gap-2 rounded-xl border border-red-500/60 bg-red-950/80 px-3.5 py-2.5 text-sm font-semibold text-red-200">
               <X className="w-5 h-5 text-red-400 shrink-0" />
-              <span>Invalid spot! Tap strictly inside the 3D Christmas tree</span>
+              <span>Tap directly on the 4D card face to pin your wish.</span>
             </div>
           )}
 
           {/* Placement Prompt Banner */}
           {placingMode && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FDE68A]/50 bg-[#1E293B] px-3.5 py-2.5 text-xs sm:text-sm text-[#FEF3C7]">
-              <span>
-                {activeMode === 'tree'
-                  ? 'Tap strictly on the 3D Christmas tree to hide your gift.'
-                  : 'Tap anywhere inside the Bethlehem cave or manger to pin your wish.'}
-              </span>
+              <span>Tap anywhere on the 4D card to pin your wish.</span>
               <button
                 type="button"
                 onClick={() => setPlacingMode(false)}
@@ -547,16 +735,23 @@ export function Christmas3DExperience() {
             </div>
           )}
 
-          {/* Camera Preset Buttons */}
-          <div className="grid grid-cols-3 gap-2">
-            {(['front', 'back', 'top'] as const).map((view) => (
+          {/* 4 Compact Camera Preset Pills */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {(
+              [
+                { id: 'front', label: 'Front' },
+                { id: 'angle', label: '3D Angle' },
+                { id: 'zoom', label: 'Zoom In' },
+                { id: 'back', label: 'Back Card' },
+              ] as const
+            ).map((view) => (
               <button
-                key={view}
+                key={view.id}
                 type="button"
-                onClick={() => setCameraPreset({ view, nonce: Date.now() })}
-                className="min-h-[42px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-[#E2E8F0] transition-colors"
+                onClick={() => setCameraPreset({ view: view.id, nonce: Date.now() })}
+                className="min-h-[40px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-[11px] font-semibold text-[#E2E8F0] transition-colors"
               >
-                {view === 'front' ? 'Front View' : view === 'back' ? 'Back View' : "Bird's-Eye Top"}
+                {view.label}
               </button>
             ))}
           </div>
@@ -564,52 +759,40 @@ export function Christmas3DExperience() {
           {/* Title & Wish Counter */}
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-lg font-bold text-[#FEF3C7]">
+              <h1 className="text-base font-bold text-[#FEF3C7]">
                 {isLiveSpace && space
-                  ? `${space.ownerName}'s ${MODE_LABELS[space.mode]}`
-                  : MODE_LABELS[draftMode]}
+                  ? `${space.ownerName}'s ${activeOccasionCfg.label}`
+                  : `${activeOccasionCfg.label} • ${MODE_LABELS[draftMode]}`}
               </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDE68A]/15 text-xs font-semibold text-[#FDE68A]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDE68A]/15 text-xs font-semibold text-[#FDE68A] shrink-0">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
                   {wishes.length} {wishes.length === 1 ? 'Wish' : 'Wishes'}
                 </span>
               </span>
             </div>
-            {activeMode === 'tree' && (
-              <p className="text-xs text-[#CBD5E1] flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />
-                {isTreeUnlocked
-                  ? 'Gifts unlocked! Rotate, zoom, and tap any glowing charm to unwrap.'
-                  : `Gifts sealed until Dec 25, 2026 00:00 IST (${formatCountdown(unlockAtMs, nowMs)} left).`}
-              </p>
-            )}
+            <p className="text-xs text-[#CBD5E1]">
+              Drag to inspect in 360° • Pinch/scroll to zoom • Auto-expires 72h after creation
+            </p>
           </div>
 
           {/* LIVE SPACE (/xmas/:id) INTERACTIVE CTAs & SHARE */}
-          {isLiveSpace && space && (
+          {isLiveSpace && space && !spaceExpired && (
             <div className="space-y-3">
-              {space.mode === 'tree' && (
-                <button
-                  type="button"
-                  onClick={() => setPlacingMode(true)}
-                  className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
-                >
-                  <Gift className="w-5 h-5" />
-                  <span>Hide a Christmas Gift Inside Tree</span>
-                </button>
-              )}
-
-              {space.mode === 'nativity' && (
-                <button
-                  type="button"
-                  onClick={() => setPlacingMode(true)}
-                  className="w-full min-h-[48px] rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
-                >
-                  <Star className="w-5 h-5" />
-                  <span>Pin Your Wish to Jesus</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setPlacingMode(true)}
+                className={`w-full min-h-[48px] rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors ${
+                  space.mode === 'tree'
+                    ? 'bg-[#15803D] hover:bg-[#166534]'
+                    : 'bg-[#B45309] hover:bg-[#92400E]'
+                }`}
+              >
+                {space.mode === 'tree' ? <Gift className="w-5 h-5" /> : <Star className="w-5 h-5" />}
+                <span>
+                  {space.mode === 'tree' ? 'Pin a Gift on the 4D Card' : 'Pin Your Wish to the Wall'}
+                </span>
+              </button>
 
               {/* One-tap Copy Link & Share on WhatsApp */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -636,7 +819,7 @@ export function Christmas3DExperience() {
                   to="/xmas"
                   className="text-xs font-semibold text-[#FDE68A] underline underline-offset-4"
                 >
-                  Create your own 3D Christmas link
+                  Create your own 4D Greeting link
                 </Link>
               </div>
             </div>
@@ -645,12 +828,12 @@ export function Christmas3DExperience() {
           {/* CREATE / TRY (/xmas) CONTROLS */}
           {!isLiveSpace && (
             <form onSubmit={handleCreateSpace} className="space-y-4">
-              {/* Mode Switcher (2-column grid: Christmas Tree & Birth of Jesus) */}
+              {/* 2-Column Mode Switcher */}
               <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
-                    { id: 'tree', label: 'Christmas Tree', icon: TreePine },
-                    { id: 'nativity', label: 'Birth of Jesus', icon: Star },
+                    { id: 'tree', label: '4D Greeting Card', icon: Sparkles },
+                    { id: 'nativity', label: 'Live Wishes Wall', icon: Star },
                   ] as const
                 ).map((item) => {
                   const Icon = item.icon;
@@ -660,7 +843,7 @@ export function Christmas3DExperience() {
                       key={item.id}
                       type="button"
                       onClick={() => setDraftMode(item.id)}
-                      className={`min-h-[56px] p-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                      className={`min-h-[54px] p-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-colors ${
                         active
                           ? 'border-[#FDE68A] bg-[#FDE68A]/15 text-[#FEF3C7]'
                           : 'border-white/15 bg-white/5 text-[#CBD5E1] hover:bg-white/10'
@@ -673,12 +856,34 @@ export function Christmas3DExperience() {
                 })}
               </div>
 
-              {/* Custom Photo Upload (for BOTH Christmas Tree & Birth of Jesus, right above Your Name) */}
+              {/* Horizontal Scrollable Occasion Template Picker */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-[#CBD5E1]">Occasion Template</span>
+                <div className="flex gap-2 overflow-x-auto pb-1.5 -mx-1 px-1">
+                  {OCCASIONS.map((occ) => {
+                    const selected = draftOccasion === occ.id;
+                    return (
+                      <button
+                        key={occ.id}
+                        type="button"
+                        onClick={() => setDraftOccasion(occ.id)}
+                        className={`shrink-0 px-3 py-2 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors ${
+                          selected
+                            ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                            : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {occ.emblem} {occ.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Photo Upload + Auto Background Cutout Toggle */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#FEF3C7]">
-                  {draftMode === 'tree'
-                    ? 'Upload Christmas Tree Photo (Optional — JPEG / WebP)'
-                    : 'Upload Birth of Jesus Photo (Optional — JPEG / WebP)'}
+                  Upload 9:16 Photo for Automatic 2D-to-4D Relief (Optional — JPEG / WebP)
                 </label>
                 <input
                   ref={fileInputRef}
@@ -688,15 +893,16 @@ export function Christmas3DExperience() {
                   className="hidden"
                 />
                 <div className="flex items-center gap-2.5">
-                  <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 bg-[#050814] shrink-0">
-                    <img
-                      src={
-                        activeDraftPhoto?.dataUrl ||
-                        (draftMode === 'tree' ? '/xmas/royal-tree.jpg' : '/xmas/birth-of-jesus.jpg')
-                      }
-                      alt={draftMode === 'tree' ? 'Christmas Tree preview' : 'Birth of Jesus preview'}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 bg-[#050814] shrink-0 flex items-center justify-center">
+                    {activeDraftPhoto?.dataUrl || previewFallback ? (
+                      <img
+                        src={activeDraftPhoto?.dataUrl || previewFallback || ''}
+                        alt="Template preview"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-lg">{activeOccasionCfg.emblem}</span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -707,7 +913,7 @@ export function Christmas3DExperience() {
                     {compressingPhoto ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Compressing photo...</span>
+                        <span>Compressing (&le;120 KB)...</span>
                       </>
                     ) : (
                       <>
@@ -721,18 +927,28 @@ export function Christmas3DExperience() {
                     )}
                   </button>
                 </div>
-                {activeDraftPhoto && (
-                  <button
-                    type="button"
-                    onClick={handleResetPhoto}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>
-                      {draftMode === 'tree' ? 'Reset to Default Tree' : 'Reset to Default Nativity'}
-                    </span>
-                  </button>
-                )}
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoCutout}
+                      onChange={(e) => setAutoCutout(e.target.checked)}
+                      className="rounded accent-[#D97706]"
+                    />
+                    <span>Auto Background Cutout</span>
+                  </label>
+                  {activeDraftPhoto && (
+                    <button
+                      type="button"
+                      onClick={handleResetPhoto}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Default</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Owner Name */}
@@ -759,12 +975,12 @@ export function Christmas3DExperience() {
                 {creatingSpace ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Creating 3D Link...</span>
+                    <span>Creating 4D Link...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-5 h-5" />
-                    <span>Create My 3D Link &amp; Invite Friends</span>
+                    <span>Create My 4D Link &amp; Invite Friends</span>
                   </>
                 )}
               </button>
@@ -802,7 +1018,7 @@ export function Christmas3DExperience() {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#FEF3C7]">
-                {activeMode === 'tree' ? 'Hide a Christmas Gift' : 'Pin Your Wish to Jesus'}
+                {activeMode === 'tree' ? 'Pin a Gift on the 4D Card' : 'Pin Your Wish'}
               </h2>
               <button
                 type="button"
@@ -814,7 +1030,7 @@ export function Christmas3DExperience() {
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-semibold text-slate-300">Choose 3D Charm</span>
+              <span className="block text-xs font-semibold text-slate-300">Choose Charm</span>
               <div className="grid grid-cols-4 gap-2">
                 {charmChoices.map((c) => (
                   <button
@@ -861,7 +1077,7 @@ export function Christmas3DExperience() {
                 maxLength={240}
                 value={wishMessage}
                 onChange={(e) => setWishMessage(e.target.value)}
-                placeholder="Write your Christmas wish (max 240 chars)..."
+                placeholder="Write your wish (max 240 chars)..."
                 className="w-full p-3 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
               />
               <div className="text-right text-[11px] text-slate-400">
@@ -875,7 +1091,7 @@ export function Christmas3DExperience() {
               className="w-full min-h-[46px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2"
             >
               {submittingWish ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              <span>{submittingWish ? 'Saving...' : 'Save & Place in 3D'}</span>
+              <span>{submittingWish ? 'Saving...' : 'Save & Pin in 4D'}</span>
             </button>
           </form>
         </div>
@@ -887,7 +1103,7 @@ export function Christmas3DExperience() {
           <div className="w-full max-w-sm rounded-2xl border border-[#FDE68A]/30 bg-[#0F172A] p-5 space-y-3 text-white shadow-2xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#FDE68A]">
-                {activeMode === 'tree' ? 'Hidden Christmas Gift' : 'Pinned Christmas Wish'}
+                {activeMode === 'tree' ? 'Pinned Gift' : 'Pinned Wish'}
               </span>
               <button
                 type="button"
@@ -898,7 +1114,7 @@ export function Christmas3DExperience() {
               </button>
             </div>
 
-            {activeMode === 'tree' && !isTreeUnlocked ? (
+            {activeMode === 'tree' && activeOccasion === 'christmas' && !isTreeUnlocked ? (
               <div className="py-4 text-center space-y-2">
                 <Lock className="w-8 h-8 text-[#FDE68A] mx-auto" />
                 <p className="text-sm font-semibold text-[#FEF3C7]">

@@ -88,3 +88,22 @@
 .animate-calm-fade {
   animation: calmFadeIn 0.7s ease-out forwards;
 }
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translateY(0px) scale(0.75);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-260px) scale(1.25);
+  }
+}
+
+.animate-float-up {
+  animation: floatUpFade 1.85s ease-out forwards;
+}

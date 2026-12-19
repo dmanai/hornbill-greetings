@@ -5,7 +5,8 @@ export interface CompressedXmasPhoto {
   height: number;
 }
 
-const TARGET_MAX_BYTES = 175 * 1024; // Strictly under 180 KB
+const TARGET_MAX_BYTES = 120 * 1024; // Target <= 120 KB
+const HARD_MAX_BYTES = 150 * 1024; // Hard max 150 KB
 
 function dataUrlBytes(dataUrl: string): number {
   const idx = dataUrl.indexOf(',');
@@ -33,8 +34,8 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 
 export async function compressXmasPhoto(file: File): Promise<CompressedXmasPhoto> {
   const img = await loadImage(file);
-  const maxW = 900;
-  const maxH = 1200;
+  const maxW = 840;
+  const maxH = 1120;
 
   let width = img.naturalWidth || img.width;
   let height = img.naturalHeight || img.height;
@@ -57,13 +58,13 @@ export async function compressXmasPhoto(file: File): Promise<CompressedXmasPhoto
   let bestUrl = '';
   let bestBytes = Infinity;
 
-  for (let step = 0; step < 3; step++) {
+  for (let step = 0; step < 4; step++) {
     canvas.width = currentW;
     canvas.height = currentH;
     ctx.clearRect(0, 0, currentW, currentH);
     ctx.drawImage(img, 0, 0, currentW, currentH);
 
-    for (let q = 0.86; q >= 0.34; q -= 0.08) {
+    for (let q = 0.84; q >= 0.3; q -= 0.08) {
       const candidate = canvas.toDataURL(mimeType, Number(q.toFixed(2)));
       const bytes = dataUrlBytes(candidate);
       if (bytes < bestBytes) {
@@ -80,12 +81,12 @@ export async function compressXmasPhoto(file: File): Promise<CompressedXmasPhoto
       }
     }
 
-    currentW = Math.max(320, Math.round(currentW * 0.8));
-    currentH = Math.max(320, Math.round(currentH * 0.8));
+    currentW = Math.max(300, Math.round(currentW * 0.78));
+    currentH = Math.max(300, Math.round(currentH * 0.78));
   }
 
-  if (bestBytes > 180 * 1024) {
-    throw new Error('Photo could not be compressed under 180 KB. Please choose a smaller image.');
+  if (bestBytes > HARD_MAX_BYTES) {
+    throw new Error('Photo could not be compressed under 150 KB. Please choose a smaller image.');
   }
 
   return {
