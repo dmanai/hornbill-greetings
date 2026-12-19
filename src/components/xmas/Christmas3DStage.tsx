@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createAnimatedGifTexture, type AnimatedGifTextureHandle } from '../../lib/gifTexture';
 import { buildReal3DOccasionWorld, type World3DHandle } from '../../lib/occasionWorlds3D';
 import { OCCASION_MAP, createOccasionCanvas } from '../../lib/occasions';
+import { buildPixarGiftScene, type PixarGiftSceneHandle } from '../../lib/pixarGiftScene';
 import type { OccasionId, XmasMode, XmasPoint3D, XmasWishDocument } from '../../types/xmas';
 
 export interface CameraPresetCommand {
@@ -508,6 +510,8 @@ export function Christmas3DStage({
     let rafId = 0;
     let gifHandle: AnimatedGifTextureHandle | null = null;
     let world3D: World3DHandle | null = null;
+    let pixarGift: PixarGiftSceneHandle | null = null;
+    const isPixarGiftMode = mode === 'tree' && !photoDataUrl;
 
     const width = Math.max(container.clientWidth, 300);
     const height = Math.max(container.clientHeight, 533);
@@ -520,12 +524,14 @@ export function Christmas3DStage({
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: true,
+      alpha: !isPixarGiftMode,
       powerPreference: 'high-performance',
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
-    renderer.setClearColor(0x000000, 0);
+    if (!isPixarGiftMode) {
+      renderer.setClearColor(0x000000, 0);
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
@@ -534,6 +540,17 @@ export function Christmas3DStage({
     renderer.domElement.style.height = '100%';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
+
+    // Pixar-style Studio RoomEnvironment via PMREMGenerator for crisp glossy reflections
+    let pmremGenerator: THREE.PMREMGenerator | null = null;
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    let roomEnv: RoomEnvironment | null = null;
+    if (isPixarGiftMode) {
+      pmremGenerator = new THREE.PMREMGenerator(renderer);
+      roomEnv = new RoomEnvironment();
+      envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+      scene.environment = envRT.texture;
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -590,8 +607,13 @@ export function Christmas3DStage({
     const planeH = planeW * (16 / 9);
     let hitMeshForPins: THREE.Object3D | null = null;
 
-    if (!photoDataUrl) {
-      // Flagship Auto-Generated REAL 3D PBR Occasion World (0 KB Firestore storage)
+    if (isPixarGiftMode) {
+      // Flagship Pixar-style minimalist glossy 3D Gift Box + 3s choreographed reveal
+      pixarGift = buildPixarGiftScene(occasion);
+      scene.background = new THREE.Color(pixarGift.backdropHex);
+      revealGroup.add(pixarGift.group);
+    } else if (!photoDataUrl) {
+      // Flagship Auto-Generated REAL 3D PBR Occasion World (4D Wishes, 0 KB Firestore storage)
       world3D = buildReal3DOccasionWorld(occasion, mode, recipientName, ownerName, goldGlowTex);
       revealGroup.add(world3D.group);
     } else {
@@ -717,9 +739,9 @@ export function Christmas3DStage({
     revealGroup.add(charmsGroup);
     charmsGroupRef.current = charmsGroup;
 
-    // Volumetric Light Shafts & Foreground Bokeh (always enrich depth when inside 4D)
+    // Volumetric Light Shafts & Foreground Bokeh (skip in clean minimalist Pixar gift mode)
     const rayPlanes: Array<{ mesh: THREE.Mesh; baseRotZ: number; phase: number }> = [];
-    if (isInsideDome) {
+    if (isInsideDome && !isPixarGiftMode) {
       [
         { x: -0.75, y: 1.05, z: 1.05, rotZ: -0.28, w: 0.95, h: 3.4, phase: 0.2 },
         { x: 0.65, y: 1.15, z: 1.35, rotZ: 0.24, w: 0.85, h: 3.2, phase: 1.6 },
@@ -763,12 +785,12 @@ export function Christmas3DStage({
       });
     }
 
-    // 3D Luxury Unwrappable Gift Box — ALWAYS rendered in 4D Greet when closed (both outside & inside 4D)
+    // 3D Luxury Unwrappable Gift Box (non-Pixar custom upload 4D Greet uses standard box)
     const giftBoxGroup = new THREE.Group();
     const giftLidPivot = new THREE.Group();
     const giftRibbonGroup = new THREE.Group();
     const giftHitMeshes: THREE.Object3D[] = [];
-    const showGiftBox = mode === 'tree';
+    const showGiftBox = mode === 'tree' && !isPixarGiftMode;
     giftBoxGroup.visible = showGiftBox;
     scene.add(giftBoxGroup);
 
@@ -821,63 +843,73 @@ export function Christmas3DStage({
     }
 
     unwrapAnimRef.current = mode === 'tree' ? (isGiftUnwrapped ? 1 : 0) : 1;
-    revealGroup.visible = mode !== 'tree' || isGiftUnwrapped;
+    revealGroup.visible = isPixarGiftMode || mode !== 'tree' || isGiftUnwrapped;
 
-    // 3 Depth Planes of Atmospheric Particles
+    // 3 Depth Planes of Atmospheric Particles (omitted in clean minimalist Pixar gift mode)
     const pTheme = occasionCfg.particleTheme;
-    const makeParticleLayer = (
-      count: number,
-      zMin: number,
-      zMax: number,
-      size: number,
-      opacity: number,
-      tex: THREE.CanvasTexture,
-      isGold = false
-    ) => {
-      const positions = new Float32Array(count * 3);
-      const speeds = new Float32Array(count);
-      for (let i = 0; i < count; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 4.8;
-        positions[i * 3 + 1] = (Math.random() - 0.5) * 5.2;
-        positions[i * 3 + 2] = zMin + Math.random() * (zMax - zMin);
-        speeds[i] = 0.2 + Math.random() * 0.34;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const mat = new THREE.PointsMaterial({
-        color: isGold ? 0xd4af37 : pTheme === 'embers' ? 0xffb347 : 0xfffdf7,
-        map: tex,
-        size,
-        transparent: true,
-        opacity,
-        blending: isGold || pTheme === 'embers' ? THREE.AdditiveBlending : THREE.NormalBlending,
-        depthWrite: false,
-      });
-      const points = new THREE.Points(geo, mat);
-      scene.add(points);
-      return { points, geo, positions, speeds, count };
-    };
+    const allLayers: Array<{
+      points: THREE.Points;
+      geo: THREE.BufferGeometry;
+      positions: Float32Array;
+      speeds: Float32Array;
+      count: number;
+    }> = [];
+    if (!isPixarGiftMode) {
+      const makeParticleLayer = (
+        count: number,
+        zMin: number,
+        zMax: number,
+        size: number,
+        opacity: number,
+        tex: THREE.CanvasTexture,
+        isGold = false
+      ) => {
+        const positions = new Float32Array(count * 3);
+        const speeds = new Float32Array(count);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * 4.8;
+          positions[i * 3 + 1] = (Math.random() - 0.5) * 5.2;
+          positions[i * 3 + 2] = zMin + Math.random() * (zMax - zMin);
+          speeds[i] = 0.2 + Math.random() * 0.34;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+          color: isGold ? 0xd4af37 : pTheme === 'embers' ? 0xffb347 : 0xfffdf7,
+          map: tex,
+          size,
+          transparent: true,
+          opacity,
+          blending: isGold || pTheme === 'embers' ? THREE.AdditiveBlending : THREE.NormalBlending,
+          depthWrite: false,
+        });
+        const points = new THREE.Points(geo, mat);
+        scene.add(points);
+        return { points, geo, positions, speeds, count };
+      };
 
-    const farLayer = makeParticleLayer(26, -1.3, -0.5, 0.055, 0.45, goldGlowTex, true);
-    const midLayer = makeParticleLayer(
-      34,
-      -0.3,
-      0.8,
-      pTheme === 'confetti' ? 0.085 : 0.07,
-      0.66,
-      pTheme === 'embers' ? emberTex : snowTex,
-      false
-    );
-    const nearLayer = makeParticleLayer(
-      isInsideDome ? 30 : 18,
-      0.9,
-      1.85,
-      0.095,
-      0.78,
-      goldGlowTex,
-      true
-    );
-    const allLayers = [farLayer, midLayer, nearLayer];
+      allLayers.push(
+        makeParticleLayer(26, -1.3, -0.5, 0.055, 0.45, goldGlowTex, true),
+        makeParticleLayer(
+          34,
+          -0.3,
+          0.8,
+          pTheme === 'confetti' ? 0.085 : 0.07,
+          0.66,
+          pTheme === 'embers' ? emberTex : snowTex,
+          false
+        ),
+        makeParticleLayer(
+          isInsideDome ? 30 : 18,
+          0.9,
+          1.85,
+          0.095,
+          0.78,
+          goldGlowTex,
+          true
+        )
+      );
+    }
 
     // Burst System
     interface BurstParticle {
@@ -996,8 +1028,9 @@ export function Christmas3DStage({
       raycaster.setFromCamera(pointerNdc, camera);
 
       // Strict 2-step unlock when tapping closed gift box in 4D Greet
-      if (showGiftBox && !isUnwrappedRef.current) {
-        const hits = raycaster.intersectObjects(giftHitMeshes, false);
+      if ((showGiftBox || pixarGift) && !isUnwrappedRef.current) {
+        const targets = pixarGift ? pixarGift.hitMeshes : giftHitMeshes;
+        const hits = raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
           if (!isDomeRef.current) {
             onTapLockedBoxRef.current?.();
@@ -1076,6 +1109,10 @@ export function Christmas3DStage({
         gifHandle.update(dt * 1000);
       }
 
+      if (pixarGift) {
+        pixarGift.update(t, dt, isUnwrappedRef.current);
+      }
+
       if (world3D && (mode === 'nativity' || isUnwrappedRef.current)) {
         world3D.update(t, dt);
       }
@@ -1123,11 +1160,16 @@ export function Christmas3DStage({
         controls.update();
       }
 
-      // New Year continuous firework fountains
-      if (occasion === 'new_year' && (mode === 'nativity' || isUnwrappedRef.current) && t > nextCelebrationBurst) {
+      // Suppress noisy midnight auto-bursts in clean minimalist Pixar gift mode
+      if (
+        !isPixarGiftMode &&
+        occasion === 'new_year' &&
+        (mode === 'nativity' || isUnwrappedRef.current) &&
+        t > nextCelebrationBurst
+      ) {
         spawnGoldenBurst(1);
         nextCelebrationBurst = t + 1.2 + Math.random() * 0.8;
-      } else if (isMidnightRef.current && occasion === 'christmas' && t > nextCelebrationBurst) {
+      } else if (!isPixarGiftMode && isMidnightRef.current && occasion === 'christmas' && t > nextCelebrationBurst) {
         spawnGoldenBurst(1);
         nextCelebrationBurst = t + 1.9 + Math.random() * 1.1;
       }
@@ -1194,6 +1236,11 @@ export function Christmas3DStage({
       controls.dispose();
       gifHandle?.dispose();
       world3D?.dispose();
+      pixarGift?.dispose();
+      envRT?.dispose();
+      roomEnv?.dispose();
+      pmremGenerator?.dispose();
+      scene.environment = null;
       for (const tex of disposableTextures) tex.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Sprite) {
