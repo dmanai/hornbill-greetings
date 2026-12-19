@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Check,
   Clock,
@@ -24,6 +24,7 @@ import {
   type ValidSpotPayload,
 } from '../components/xmas/Christmas3DStage';
 import { Toast, type ToastState } from '../components/Toast';
+import { TopModeSwitcher } from '../components/TopModeSwitcher';
 import { playBellChime } from '../lib/chimeAudio';
 import { OCCASIONS, OCCASION_MAP, getDefaultOccasionImageUrl } from '../lib/occasions';
 import {
@@ -43,8 +44,8 @@ import {
 } from '../types/xmas';
 
 const MODE_LABELS: Record<XmasMode, string> = {
-  tree: '4D Greeting Card',
-  nativity: 'Live Wishes Wall',
+  tree: '4D Greet',
+  nativity: '4D Wishes',
 };
 
 const REACTION_EMOJIS = ['❤️', '✨', '🎄', '🎉'] as const;
@@ -81,6 +82,7 @@ function formatCountdown(targetMs: number, nowMs: number): string {
 
 export function Christmas3DExperience() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const isLiveSpace = Boolean(id);
 
@@ -90,8 +92,29 @@ export function Christmas3DExperience() {
   const [spaceError, setSpaceError] = useState<string | null>(null);
   const [space, setSpace] = useState<XmasSpaceDocument | null>(null);
 
-  // Create/try state
-  const [draftMode, setDraftMode] = useState<XmasMode>('tree');
+  // Create/try state (synced with ?mode=tree | ?mode=nativity)
+  const initialParamMode: XmasMode =
+    searchParams.get('mode') === 'nativity' ? 'nativity' : 'tree';
+  const [draftMode, setDraftMode] = useState<XmasMode>(initialParamMode);
+
+  useEffect(() => {
+    if (isLiveSpace) return;
+    const param = searchParams.get('mode');
+    const nextMode: XmasMode = param === 'nativity' ? 'nativity' : 'tree';
+    setDraftMode(nextMode);
+  }, [searchParams, isLiveSpace]);
+
+  const handleSelectXmasMode = useCallback(
+    (nextMode: XmasMode) => {
+      if (isLiveSpace) {
+        navigate(`/xmas?mode=${nextMode}`);
+        return;
+      }
+      setDraftMode(nextMode);
+      setSearchParams({ mode: nextMode }, { replace: true });
+    },
+    [isLiveSpace, navigate, setSearchParams]
+  );
   const [draftOccasion, setDraftOccasion] = useState<OccasionId>('christmas');
   const [autoCutout, setAutoCutout] = useState(false);
   const [ownerName, setOwnerName] = useState('');
@@ -500,6 +523,15 @@ export function Christmas3DExperience() {
         </span>
       </header>
 
+      {/* Unified 3-Tab Top Switcher */}
+      <div className="w-full max-w-[420px] mb-2.5">
+        <TopModeSwitcher
+          activeTab={!isLiveSpace ? draftMode : null}
+          variant="dark"
+          onSelectXmasMode={!isLiveSpace ? handleSelectXmasMode : undefined}
+        />
+      </div>
+
       {/* Main 9:16 4D WebGL Viewport with Champagne-Gold Studio Backdrop */}
       <main className="w-full max-w-[420px] flex-1 flex flex-col items-center">
         <div
@@ -832,8 +864,8 @@ export function Christmas3DExperience() {
               <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
-                    { id: 'tree', label: '4D Greeting Card', icon: Sparkles },
-                    { id: 'nativity', label: 'Live Wishes Wall', icon: Star },
+                    { id: 'tree', label: '4D Greet', icon: Sparkles },
+                    { id: 'nativity', label: '4D Wishes', icon: Star },
                   ] as const
                 ).map((item) => {
                   const Icon = item.icon;
@@ -842,7 +874,7 @@ export function Christmas3DExperience() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setDraftMode(item.id)}
+                      onClick={() => handleSelectXmasMode(item.id)}
                       className={`min-h-[54px] p-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-colors ${
                         active
                           ? 'border-[#FDE68A] bg-[#FDE68A]/15 text-[#FEF3C7]'
