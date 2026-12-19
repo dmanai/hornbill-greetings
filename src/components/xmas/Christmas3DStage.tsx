@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createAutoGiftTexture, type AutoGiftTextureHandle } from '../../lib/autoGiftTexture';
 import { createAnimatedGifTexture, type AnimatedGifTextureHandle } from '../../lib/gifTexture';
 import {
   OCCASION_MAP,
@@ -580,6 +581,7 @@ export function Christmas3DStage({
     let disposed = false;
     let rafId = 0;
     let gifHandle: AnimatedGifTextureHandle | null = null;
+    let autoGiftHandle: AutoGiftTextureHandle | null = null;
 
     const width = Math.max(container.clientWidth, 300);
     const height = Math.max(container.clientHeight, 533);
@@ -926,6 +928,10 @@ export function Christmas3DStage({
             if (!disposed) applySourceTextureAndDepth(createOccasionCanvas(occasion, ownerName));
           });
       }
+    } else if (!photoDataUrl && mode === 'tree') {
+      // Auto-generated animated 4D Gift (default when no photo/GIF is uploaded, 0 KB Firestore)
+      autoGiftHandle = createAutoGiftTexture(occasion, recipientName, ownerName);
+      applySourceTextureAndDepth(autoGiftHandle.firstFrameCanvas, autoGiftHandle.colorTex);
     } else if (urlToLoad) {
       loadHtmlImage(urlToLoad)
         .then((img) => {
@@ -1179,17 +1185,18 @@ export function Christmas3DStage({
       lastTime = now;
       const t = now * 0.001;
 
-      // Gate animated GIF playback: paused on Frame 1 while 4D Greet box is wrapped
-      if (gifHandle) {
+      // Gate animated GIF & Auto-Gift playback: paused on Frame 1 while 4D Greet box is wrapped
+      const liveHandle = gifHandle || autoGiftHandle;
+      if (liveHandle) {
         const shouldPlay = mode === 'nativity' || isUnwrappedRef.current || isDomeRef.current;
         if (shouldPlay !== prevGifPlaying) {
-          gifHandle.setPlaying(shouldPlay);
+          liveHandle.setPlaying(shouldPlay);
           if (!shouldPlay) {
-            gifHandle.resetToFirstFrame();
+            liveHandle.resetToFirstFrame();
           }
           prevGifPlaying = shouldPlay;
         }
-        gifHandle.update(dt * 1000);
+        liveHandle.update(dt * 1000);
       }
 
       // Living Light Shimmer wave across card face
@@ -1329,6 +1336,9 @@ export function Christmas3DStage({
       controls.dispose();
       if (gifHandle) {
         gifHandle.dispose();
+      }
+      if (autoGiftHandle) {
+        autoGiftHandle.dispose();
       }
       for (const tex of disposableTextures) {
         tex.dispose();

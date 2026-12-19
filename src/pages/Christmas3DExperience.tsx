@@ -117,6 +117,7 @@ export function Christmas3DExperience() {
     [isLiveSpace, navigate, setSearchParams]
   );
   const [draftOccasion, setDraftOccasion] = useState<OccasionId>('christmas');
+  const [useCustomUpload, setUseCustomUpload] = useState(false);
   const [autoCutout, setAutoCutout] = useState(false);
   const [recipientName, setRecipientName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -417,8 +418,9 @@ export function Christmas3DExperience() {
       ...prev,
       [draftMode]: null,
     }));
+    setUseCustomUpload(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
-    showToast('success', 'Reset to default template artwork.');
+    showToast('success', 'Using Auto-Generated 4D Gift.');
   };
 
   const handleCreateSpace = async (e: FormEvent) => {
@@ -1075,77 +1077,6 @@ export function Christmas3DExperience() {
                 </div>
               </div>
 
-              {/* Custom Photo Upload + Auto Background Cutout Toggle */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-[#FEF3C7]">
-                  Upload 9:16 Photo or Animated GIF (Optional — GIF &le; 180 KB)
-                </label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={handlePhotoUpload}
-                  className="hidden"
-                />
-                <div className="flex items-center gap-2.5">
-                  <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 bg-[#050814] shrink-0 flex items-center justify-center">
-                    {activeDraftPhoto?.dataUrl || previewFallback ? (
-                      <img
-                        src={activeDraftPhoto?.dataUrl || previewFallback || ''}
-                        alt="Template preview"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-lg">{activeOccasionCfg.emblem}</span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={compressingPhoto}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 min-h-[48px] px-3.5 rounded-xl border-2 border-dashed border-[#FDE68A]/70 bg-[#FDE68A]/10 hover:bg-[#FDE68A]/15 text-xs sm:text-sm font-semibold text-[#FEF3C7] flex items-center justify-center gap-2 transition-colors"
-                  >
-                    {compressingPhoto ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Compressing (&le;120 KB)...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-4 h-4 shrink-0" />
-                        <span className="truncate">
-                          {activeDraftPhoto
-                            ? `Change Photo (${activeDraftPhoto.kb} KB)`
-                            : 'Choose Custom Photo'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoCutout}
-                      onChange={(e) => setAutoCutout(e.target.checked)}
-                      className="rounded accent-[#D97706]"
-                    />
-                    <span>Auto Background Cutout</span>
-                  </label>
-                  {activeDraftPhoto && (
-                    <button
-                      type="button"
-                      onClick={handleResetPhoto}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset Default</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
               {/* To (Recipient Name) */}
               <div className="space-y-1.5">
                 <label htmlFor="xmasRecipientName" className="block text-xs font-semibold text-[#CBD5E1]">
@@ -1176,6 +1107,115 @@ export function Christmas3DExperience() {
                   placeholder="e.g. Samuel"
                   className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FDE68A]"
                 />
+              </div>
+
+              {/* 2-Option Gift Visual Selector (Auto-Generated default vs Optional Upload) */}
+              <div className="space-y-2.5">
+                <span className="block text-xs font-semibold text-[#CBD5E1]">Gift Visual</span>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseCustomUpload(false);
+                      setDraftPhotos((prev) => ({ ...prev, [draftMode]: null }));
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold text-left flex items-center justify-between transition-colors ${
+                      !useCustomUpload && !activeDraftPhoto
+                        ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                        : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <span>✨ Auto-Generated 4D Gift (Instant • Free)</span>
+                    {!useCustomUpload && !activeDraftPhoto && (
+                      <Check className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseCustomUpload(true)}
+                    className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold text-left flex items-center justify-between transition-colors ${
+                      useCustomUpload || Boolean(activeDraftPhoto)
+                        ? 'border-[#FDE68A] bg-[#FDE68A]/20 text-[#FEF3C7]'
+                        : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <span>📎 Upload Photo / GIF (Optional)</span>
+                    {(useCustomUpload || Boolean(activeDraftPhoto)) && (
+                      <Check className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Compact Optional Uploader (only shown when Upload Photo / GIF is selected) */}
+                {(useCustomUpload || Boolean(activeDraftPhoto)) && (
+                  <div className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 bg-[#050814] shrink-0 flex items-center justify-center">
+                        {activeDraftPhoto?.dataUrl || previewFallback ? (
+                          <img
+                            src={activeDraftPhoto?.dataUrl || previewFallback || ''}
+                            alt="Template preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-lg">{activeOccasionCfg.emblem}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={compressingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex-1 min-h-[46px] px-3.5 rounded-xl border-2 border-dashed border-[#FDE68A]/70 bg-[#FDE68A]/10 hover:bg-[#FDE68A]/15 text-xs font-semibold text-[#FEF3C7] flex items-center justify-center gap-2 transition-colors"
+                      >
+                        {compressingPhoto ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Processing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-4 h-4 shrink-0" />
+                            <span className="truncate">
+                              {activeDraftPhoto
+                                ? `Change File (${activeDraftPhoto.kb} KB)`
+                                : 'Choose Photo or GIF'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      JPEG / PNG / WebP (&le; 120 KB) • Animated GIF (&le; 180 KB)
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoCutout}
+                          onChange={(e) => setAutoCutout(e.target.checked)}
+                          className="rounded accent-[#D97706]"
+                        />
+                        <span>Auto Background Cutout</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleResetPhoto}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#FDE68A]/90 hover:text-[#FEF3C7] underline underline-offset-4"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Remove &amp; Use Auto Gift</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <button
