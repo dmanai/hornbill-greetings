@@ -180,5 +180,45 @@ service cloud.firestore {
           );
       }
     }
+
+    match /local_businesses/{bizId} {
+      allow get, list: if true;
+
+      allow create: if request.resource.data.keys().hasAll([
+          'name',
+          'city',
+          'category',
+          'description',
+          'whatsapp',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name',
+          'city',
+          'category',
+          'description',
+          'whatsapp',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.city in ['Chümoukedima', 'Dimapur', 'Kohima', 'Other']
+        && request.resource.data.category in ['Homestay', 'Restaurant', 'Bakery/Cakes', 'Shop', 'Services', 'Events', 'Other']
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 2
+        && request.resource.data.description.size() <= 140
+        && request.resource.data.whatsapp is string
+        && request.resource.data.whatsapp.size() == 10
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp;
+
+      allow update: if request.resource.data.adminPin == '190477'
+        && request.resource.data.status in ['approved', 'pending'];
+
+      allow delete: if true;
+    }
   }
 }

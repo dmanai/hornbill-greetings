@@ -1,24 +1,123 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ImagePlus, Loader2, MessageCircle, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ImagePlus, Loader2, MessageCircle, Trash2 } from 'lucide-react';
+import { AppTopBar } from '../components/AppTopBar';
 import { GreetingCardPreview } from '../components/GreetingCardPreview';
+import { SkyBillboardSlot } from '../components/SkyBillboardSlot';
 import { Toast, type ToastState } from '../components/Toast';
-import { TopModeSwitcher } from '../components/TopModeSwitcher';
+import { TrustNoteFooter } from '../components/TrustNoteFooter';
 import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
 import { THEME_ORDER, THEMES } from '../config/themes';
 import { createGreeting, generateShortId, isFirebaseConfigured } from '../lib/firebase';
 import { compressGreetingImage } from '../lib/imageCompression';
 import type { GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
 
+type QuickCardType = 'goodmorning' | 'birthday' | 'wedding' | 'thankyou' | 'festival';
+
+const CORE_CARD_TYPES: Array<{
+  id: QuickCardType;
+  label: string;
+  themeId: ThemeId;
+  defaultTitle: string;
+  defaultMessage: string;
+}> = [
+  {
+    id: 'goodmorning',
+    label: 'Good Morning',
+    themeId: 'newyear',
+    defaultTitle: 'Good Morning & Blessing',
+    defaultMessage:
+      'Good morning! May God bless your day with peace, good health, and grace in every step.',
+  },
+  {
+    id: 'birthday',
+    label: 'Birthday',
+    themeId: 'birthday',
+    defaultTitle: 'Happy Birthday',
+    defaultMessage:
+      'Celebrating you today! Wishing you a year filled with joy, good health, and warm memories.',
+  },
+  {
+    id: 'wedding',
+    label: 'Wedding',
+    themeId: 'anniversary',
+    defaultTitle: 'Happy Wedding',
+    defaultMessage:
+      'Wishing you both a lifetime of love, unity, peace, and God’s abundant blessings together.',
+  },
+  {
+    id: 'thankyou',
+    label: 'Thank You',
+    themeId: 'newyear',
+    defaultTitle: 'Thank You',
+    defaultMessage:
+      'Thank you so much for your kindness and support. Truly grateful and blessed to have you.',
+  },
+  {
+    id: 'festival',
+    label: 'Festival',
+    themeId: 'christmas',
+    defaultTitle: 'Warm Festival Wishes',
+    defaultMessage:
+      'Wishing you and your family peace, joy, and wonderful moments this festive season.',
+  },
+];
+
+const MORNING_PRESETS: Array<{ label: string; text: string }> = [
+  {
+    label: 'Warm English',
+    text: 'Good morning! Wishing you a calm, bright day full of peace, strength, and good news.',
+  },
+  {
+    label: 'Naga English',
+    text: 'Good morning! Have a blessed day ahead. Take care and stay happy always.',
+  },
+  {
+    label: 'Bible Verse',
+    text: '“This is the day the Lord has made; let us rejoice and be glad in it.” — Psalm 118:24',
+  },
+];
+
 export function CreatorStudio() {
+  const [searchParams] = useSearchParams();
+  const [cardType, setCardType] = useState<QuickCardType>('goodmorning');
   const [mode, setMode] = useState<StudioMode>('quick');
-  const [themeId, setThemeId] = useState<ThemeId>('christmas');
+  const [themeId, setThemeId] = useState<ThemeId>('newyear');
   const [recipientName, setRecipientName] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
-  const [title, setTitle] = useState(THEMES.christmas.defaultTitle);
-  const [message, setMessage] = useState(THEMES.christmas.defaultMessage);
+  const [title, setTitle] = useState(CORE_CARD_TYPES[0].defaultTitle);
+  const [message, setMessage] = useState(CORE_CARD_TYPES[0].defaultMessage);
   const [senderName, setSenderName] = useState('');
   const [titleEdited, setTitleEdited] = useState(false);
   const [messageEdited, setMessageEdited] = useState(false);
+
+  // Pre-fill Festival card when navigated from the 2027 Calendar tab
+  useEffect(() => {
+    const qType = searchParams.get('type');
+    const qTitle = searchParams.get('title');
+    const qDate = searchParams.get('date');
+    if (qType === 'festival' && qTitle) {
+      setCardType('festival');
+      setThemeId('christmas');
+      setTitle(qTitle);
+      setMessage(
+        qDate
+          ? `Wishing you and your loved ones warm blessings and joy on ${qTitle} (${qDate}).`
+          : `Wishing you and your loved ones warm blessings and joy on ${qTitle}.`
+      );
+      setTitleEdited(true);
+      setMessageEdited(true);
+    }
+  }, [searchParams]);
+
+  const handleCoreTypeSelect = (item: (typeof CORE_CARD_TYPES)[number]) => {
+    setCardType(item.id);
+    setThemeId(item.themeId);
+    setTitle(item.defaultTitle);
+    setMessage(item.defaultMessage);
+    setTitleEdited(false);
+    setMessageEdited(false);
+  };
 
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
   const [compressedKb, setCompressedKb] = useState<number | null>(null);
@@ -137,27 +236,50 @@ export function CreatorStudio() {
     <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] pb-28">
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      {/* Top Header */}
-      <header className="w-full max-w-md mx-auto px-4 pt-5 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="font-display text-2xl font-bold text-[#1C1917] leading-tight">
-              Hornbillaistudio
-            </h1>
-            <p className="text-base font-semibold text-[#57534E]">
-              Digital Greetings
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3ECE1] border border-[#D6CFC4] text-sm font-semibold text-[#B45309]">
-            <Sparkles className="w-4 h-4" />
-            <span>Free</span>
-          </span>
-        </div>
-      </header>
+      {/* Slim Pinned 4-Tab Header */}
+      <AppTopBar />
 
-      <main className="w-full max-w-md mx-auto px-4 space-y-6">
-        {/* Unified 3-Tab Top Switcher */}
-        <TopModeSwitcher activeTab="2d" variant="light" />
+      <main className="w-full max-w-md mx-auto px-4 pt-3 space-y-4">
+        {/* 5 Core Card Type Pills */}
+        <section aria-label="Card Type" className="space-y-2">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+            {CORE_CARD_TYPES.map((item) => {
+              const active = cardType === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleCoreTypeSelect(item)}
+                  className={`shrink-0 min-h-[38px] px-3 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#B8860B] text-white border-[#B8860B]'
+                      : 'bg-[#FFFFFF] text-[#1F2421] border-[#E8E2D9] hover:bg-[#F3ECE1]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {cardType === 'goodmorning' && (
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
+              {MORNING_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMessage(preset.text);
+                    setMessageEdited(true);
+                  }}
+                  className="shrink-0 px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E8E2D9] text-[11px] font-medium text-[#57534E] hover:border-[#B8860B] hover:text-[#1F2421] transition-colors"
+                >
+                  + {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* TOP SECTION: Live Preview Card */}
         <section aria-label="Live Greeting Card Preview">
@@ -439,16 +561,20 @@ export function CreatorStudio() {
             </div>
           </section>
 
-          {/* Footer Attribution */}
-          <footer className="text-center pb-2">
+          {/* Sky Billboard Commercial Slot (below the card, never cluttering the card itself) */}
+          <SkyBillboardSlot compact />
+
+          {/* Clean Footer Attribution + Trust Note */}
+          <footer className="text-center space-y-1 pb-2">
             <a
-              href="https://hornbillaistudio.in"
+              href="https://sky.hornbillaistudio.in"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center min-h-[48px] px-3 text-sm font-medium text-[#57534E] hover:text-[#B45309] underline underline-offset-4"
+              className="inline-flex items-center justify-center px-3 text-xs font-medium text-[#57534E] hover:text-[#B8860B]"
             >
-              Powered by Hornbill AI Studio
+              Free on Hornbill AI Studio • sky.hornbillaistudio.in
             </a>
+            <TrustNoteFooter />
           </footer>
 
           {/* 5. Sticky Bottom Primary CTA */}

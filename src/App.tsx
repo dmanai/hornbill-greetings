@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Christmas3DExperience } from './pages/Christmas3DExperience';
+import { CalendarPage } from './pages/CalendarPage';
 import { CreatorStudio } from './pages/CreatorStudio';
 import { GreetingView } from './pages/GreetingView';
+import { LiveWishesPage } from './pages/LiveWishesPage';
+import { LocalDirectoryPage } from './pages/LocalDirectoryPage';
 
 export function App() {
   return (
@@ -9,8 +11,12 @@ export function App() {
       <Routes>
         <Route path="/" element={<CreatorStudio />} />
         <Route path="/g/:id" element={<GreetingView />} />
-        <Route path="/xmas" element={<Christmas3DExperience />} />
-        <Route path="/xmas/:id" element={<Christmas3DExperience />} />
+        <Route path="/wishes" element={<LiveWishesPage />} />
+        <Route path="/wishes/:id" element={<LiveWishesPage />} />
+        <Route path="/xmas" element={<LiveWishesPage />} />
+        <Route path="/xmas/:id" element={<LiveWishesPage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/local" element={<LocalDirectoryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
