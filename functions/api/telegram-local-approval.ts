@@ -89,7 +89,7 @@ export async function onRequestPost(context: {
               { text: 'Reject', callback_data: `reject:${bizId}` },
             ],
             [
-              { text: 'Open Admin', url: 'https://greet.hornbillaistudio.in/local' },
+              { text: 'Open Admin', url: 'https://live.hornbillaistudio.in/local' },
             ],
           ],
         },

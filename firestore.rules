@@ -74,7 +74,16 @@ service cloud.firestore {
 
     match /xmas_spaces/{spaceId} {
       allow get, list: if true;
-      allow update, delete: if false;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'ownerName',
+          'recipientName',
+          'occasion',
+          'giftMessage',
+          'prayerPoints',
+          'durationHours',
+          'expiresAt'
+        ]);
+      allow delete: if true;
 
       allow create: if request.resource.data.keys().hasAll([
           'mode',

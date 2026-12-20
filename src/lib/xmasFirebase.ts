@@ -1,6 +1,8 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -10,6 +12,8 @@ import {
   query,
   setDoc,
   Timestamp,
+  updateDoc,
+  type FieldValue,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { generateShortId, getFirestoreDb, isFirebaseConfigured } from './firebase';
@@ -194,6 +198,52 @@ export async function fetchWishCount(spaceId: string): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+export interface UpdateXmasSpaceInput {
+  ownerName?: string;
+  recipientName?: string;
+  occasion?: OccasionId;
+  prayerPoints?: string;
+  durationHours?: number;
+  createdAtMs?: number;
+}
+
+export async function updateXmasSpace(
+  spaceId: string,
+  updates: UpdateXmasSpaceInput
+): Promise<void> {
+  const db = getFirestoreDb();
+  const payload: Record<string, string | number | Timestamp | FieldValue> = {};
+
+  if (updates.ownerName !== undefined) {
+    payload.ownerName = updates.ownerName.trim().slice(0, 80) || 'Friend';
+  }
+  if (updates.recipientName !== undefined) {
+    const clean = updates.recipientName.trim().slice(0, 80);
+    payload.recipientName = clean ? clean : deleteField();
+  }
+  if (updates.occasion !== undefined) {
+    payload.occasion = updates.occasion;
+  }
+  if (updates.prayerPoints !== undefined) {
+    const clean = updates.prayerPoints.trim().slice(0, 600);
+    payload.prayerPoints = clean ? clean : deleteField();
+  }
+  if (updates.durationHours !== undefined) {
+    const hours = Math.min(168, Math.max(1, updates.durationHours));
+    payload.durationHours = hours;
+    const baseMs = updates.createdAtMs ?? Date.now();
+    payload.expiresAt = Timestamp.fromMillis(baseMs + hours * 60 * 60 * 1000);
+  }
+
+  await updateDoc(doc(db, 'xmas_spaces', spaceId), payload);
+}
+
+export async function deleteXmasSpace(spaceId: string): Promise<void> {
+  const db = getFirestoreDb();
+  await deleteDoc(doc(db, 'xmas_spaces', spaceId));
+  removeMyWallId(spaceId);
 }
 
 export type FetchXmasSpaceResult =

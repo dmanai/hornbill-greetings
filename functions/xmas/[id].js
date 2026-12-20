@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
   const ogTitle = 'Hornbillaistudio';
   const ogDescription = '3D Christmas Experience • Tree, Birth of Jesus & Live Wishes';
   const ogUrl = `${url.origin}/xmas/${encodeURIComponent(id)}`;
-  const ogImageUrl = 'https://greet.hornbillaistudio.in/og/hornbill-og-wide-v3.jpg';
+  const ogImageUrl = 'https://live.hornbillaistudio.in/og/hornbill-og-wide-v3.jpg';
 
   const metaTags = `
     <meta property="og:type" content="website" />

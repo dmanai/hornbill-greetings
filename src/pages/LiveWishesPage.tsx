@@ -7,8 +7,10 @@ import {
   Flag,
   Loader2,
   MessageCircle,
+  Pencil,
   Plus,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import { AppTopBar } from '../components/AppTopBar';
@@ -19,6 +21,7 @@ import { UnifiedPhotoUpload } from '../components/UnifiedPhotoUpload';
 import {
   addXmasWish,
   createXmasSpace,
+  deleteXmasSpace,
   fetchActiveXmasSpaces,
   fetchWishCount,
   fetchXmasSpace,
@@ -26,6 +29,7 @@ import {
   isFirebaseConfigured,
   removeMyWallId,
   subscribeXmasWishes,
+  updateXmasSpace,
 } from '../lib/xmasFirebase';
 import type { OccasionId, XmasSpaceDocument, XmasWishDocument } from '../types/xmas';
 
@@ -75,6 +79,23 @@ export function LiveWishesPage() {
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [myWallIds, setMyWallIds] = useState<string[]>(() => getMyWallIds());
+  const isAdmin = useMemo(() => {
+    try {
+      return sessionStorage.getItem('hornbill_local_unlocked') === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+  const canManageWall = (wallId: string) => isAdmin || myWallIds.includes(wallId);
+
+  // Edit wall modal state
+  const [editingWall, setEditingWall] = useState<XmasSpaceDocument | null>(null);
+  const [editOccasion, setEditOccasion] = useState<OccasionId>('birthday');
+  const [editRecipient, setEditRecipient] = useState('');
+  const [editOwner, setEditOwner] = useState('');
+  const [editPrayerPoints, setEditPrayerPoints] = useState('');
+  const [editDuration, setEditDuration] = useState<number>(72);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Create form state (collapsed by default)
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -240,7 +261,9 @@ export function LiveWishesPage() {
 
   const shareUrl = useMemo(() => {
     if (!id) return '';
-    return `${window.location.origin}/wishes/${id}`;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://live.hornbillaistudio.in';
+    return `${origin}/wishes/${id}`;
   }, [id]);
 
   const handleCopyLink = async () => {
@@ -256,9 +279,79 @@ export function LiveWishesPage() {
   };
 
   const handleWhatsAppShareUrl = (targetName: string, wallId: string) => {
-    const url = `${window.location.origin}/wishes/${wallId}`;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://live.hornbillaistudio.in';
+    const url = `${origin}/wishes/${wallId}`;
     const text = `Leave a live wish for ${targetName}:\n${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const openEditWall = (wall: XmasSpaceDocument) => {
+    setEditingWall(wall);
+    setEditOccasion(wall.occasion);
+    setEditRecipient(wall.recipientName || '');
+    setEditOwner(wall.ownerName || '');
+    setEditPrayerPoints(wall.prayerPoints || '');
+    setEditDuration(wall.durationHours ?? 72);
+  };
+
+  const handleSaveEditWall = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingWall) return;
+    if (!editRecipient.trim()) {
+      showToast('error', 'Please enter who this wishes wall is for.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const nextPrayer =
+        editOccasion === 'good_friday' ? editPrayerPoints.trim() : '';
+      await updateXmasSpace(editingWall.id, {
+        occasion: editOccasion,
+        recipientName: editRecipient.trim(),
+        ownerName: editOwner.trim() || 'Friend',
+        prayerPoints: nextPrayer,
+        durationHours: editDuration,
+        createdAtMs: editingWall.createdAtMs,
+      });
+      const updatedExpiresAtMs =
+        editingWall.createdAtMs + editDuration * 60 * 60 * 1000;
+      const patch = (w: XmasSpaceDocument): XmasSpaceDocument =>
+        w.id === editingWall.id
+          ? {
+              ...w,
+              occasion: editOccasion,
+              recipientName: editRecipient.trim(),
+              ownerName: editOwner.trim() || 'Friend',
+              prayerPoints: nextPrayer || undefined,
+              durationHours: editDuration,
+              expiresAtMs: updatedExpiresAtMs,
+            }
+          : w;
+      setFeedWalls((prev) => prev.map(patch));
+      setSpace((prev) => (prev ? patch(prev) : prev));
+      setEditingWall(null);
+      showToast('success', 'Wall updated.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not update wall.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteWall = async (wallId: string) => {
+    if (!window.confirm('Delete this Live Wishes wall permanently?')) return;
+    try {
+      await deleteXmasSpace(wallId);
+      setMyWallIds(getMyWallIds());
+      setFeedWalls((prev) => prev.filter((w) => w.id !== wallId));
+      showToast('success', 'Wall deleted.');
+      if (isLiveWall && id === wallId) {
+        navigate('/wishes');
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not delete wall.');
+    }
   };
 
   const handleReportRemove = (wallId: string) => {
@@ -282,6 +375,115 @@ export function LiveWishesPage() {
       });
   }, [feedWalls, hiddenIds, feedFilter, myWallIds]);
 
+  const renderEditModal = () => {
+    if (!editingWall) return null;
+    return (
+      <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+        <div className="w-full max-w-md rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 space-y-4 shadow-xl max-h-[90dvh] overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-[#1C1917]">Edit Live Wishes Wall</h2>
+            <button
+              type="button"
+              onClick={() => setEditingWall(null)}
+              aria-label="Close"
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FAF7F2] text-[#57534E] inline-flex items-center justify-center"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <form onSubmit={handleSaveEditWall} className="space-y-3">
+            <div className="space-y-1.5">
+              <span className="block text-xs font-bold text-[#1C1917]">Occasion</span>
+              <div className="grid grid-cols-2 gap-2">
+                {WISH_OCCASIONS.map((item) => {
+                  const active = editOccasion === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setEditOccasion(item.id)}
+                      className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#15803D] text-white border-[#15803D]'
+                          : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {editOccasion === 'good_friday' && (
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-[#1C1917]">Prayer Points</label>
+                <textarea
+                  rows={3}
+                  maxLength={600}
+                  value={editPrayerPoints}
+                  onChange={(e) => setEditPrayerPoints(e.target.value)}
+                  className="w-full p-3 rounded-xl bg-[#FEF3C7]/45 border border-[#D4AF37]/60 text-base text-[#1C1917]"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-bold text-[#1C1917]">Auto-Delete Duration</span>
+              <div className="grid grid-cols-4 gap-2">
+                {EXPIRY_OPTIONS.map((hrs) => (
+                  <button
+                    key={hrs}
+                    type="button"
+                    onClick={() => setEditDuration(hrs)}
+                    className={`min-h-[44px] rounded-xl border text-xs font-bold ${
+                      editDuration === hrs
+                        ? 'bg-[#15803D] text-white border-[#15803D]'
+                        : 'bg-[#EFE9DF] text-[#1C1917] border-[#E8E2D9]'
+                    }`}
+                  >
+                    {hrs}h
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#1C1917]">Wishes For</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={editRecipient}
+                onChange={(e) => setEditRecipient(e.target.value)}
+                className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#1C1917]">Created By</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={editOwner}
+                onChange={(e) => setEditOwner(e.target.value)}
+                className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2"
+            >
+              {savingEdit ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              <span>{savingEdit ? 'Saving...' : 'Save Changes'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
   // SHARED WALL VIEW (/wishes/:id or /xmas/:id)
   if (isLiveWall) {
     return (
@@ -289,7 +491,7 @@ export function LiveWishesPage() {
         <AppTopBar />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-        <div className="w-full max-w-md mx-auto h-[calc(100dvh-52px)] flex flex-col px-3 pt-2.5">
+        <div className="w-full max-w-md mx-auto h-[calc(100dvh-64px)] flex flex-col px-3 pt-2.5">
           {loading ? (
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="w-6 h-6 animate-spin text-[#15803D]" />
@@ -389,6 +591,27 @@ export function LiveWishesPage() {
                       <span>{copied ? 'Copied' : 'Copy Link'}</span>
                     </button>
                   </div>
+
+                  {canManageWall(space.id) && (
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#E8E2D9]">
+                      <button
+                        type="button"
+                        onClick={() => openEditWall(space)}
+                        className="min-h-[38px] px-3 rounded-xl bg-[#EFE9DF] border border-[#E8E2D9] text-xs font-bold text-[#1C1917] inline-flex items-center gap-1"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteWall(space.id)}
+                        className="min-h-[38px] px-3 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs font-bold text-[#991B1B] inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  )}
                 </section>
 
                 {/* Scrollable Wishes Stream */}
@@ -461,6 +684,7 @@ export function LiveWishesPage() {
             )
           )}
         </div>
+        {renderEditModal()}
       </div>
     );
   }
@@ -490,7 +714,7 @@ export function LiveWishesPage() {
           }`}
         >
           {showCreateForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          <span>{showCreateForm ? 'Hide Form' : '+ Create Live Wishes Wall'}</span>
+          <span>{showCreateForm ? 'Hide Form' : 'Create Live Wishes Wall'}</span>
         </button>
 
         {/* Collapsible Create Wall Form */}
@@ -707,7 +931,29 @@ export function LiveWishesPage() {
                     </button>
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-2">
+                    {canManageWall(wall.id) ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditWall(wall)}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-[#EFE9DF] border border-[#E8E2D9] text-[11px] font-bold text-[#1C1917] inline-flex items-center gap-1"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteWall(wall.id)}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-[#FEF2F2] border border-[#FCA5A5] text-[11px] font-bold text-[#991B1B] inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <span />
+                    )}
                     <button
                       type="button"
                       onClick={() => handleReportRemove(wall.id)}
@@ -726,6 +972,7 @@ export function LiveWishesPage() {
         <SkyBillboardSlot />
         <TrustNoteFooter />
       </main>
+      {renderEditModal()}
     </div>
   );
 }

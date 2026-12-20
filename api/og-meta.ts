@@ -88,7 +88,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const protoHeader = getQueryString(req.headers['x-forwarded-proto']) || 'https';
   const origin = hostHeader
     ? `${protoHeader}://${hostHeader}`
-    : 'https://greet.hornbillaistudio.in';
+    : 'https://live.hornbillaistudio.in';
 
   let ogTitle = `${THEME_META[themeKey].title} - Hornbill Digital Greetings`;
   let ogDescription = THEME_META[themeKey].description;

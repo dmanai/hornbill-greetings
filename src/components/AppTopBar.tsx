@@ -10,11 +10,41 @@ import {
 
 type TabKey = 'greet' | 'wishes' | 'calendar' | 'local';
 
-const TABS: Array<{ key: TabKey; label: string; path: string }> = [
-  { key: 'greet', label: 'Greet', path: '/' },
-  { key: 'wishes', label: 'Live Wishes', path: '/wishes' },
-  { key: 'calendar', label: 'Calendar', path: '/calendar' },
-  { key: 'local', label: 'Local', path: '/local' },
+const TABS: Array<{
+  key: TabKey;
+  label: string;
+  path: string;
+  inactiveClass: string;
+  activeClass: string;
+}> = [
+  {
+    key: 'greet',
+    label: 'Greet',
+    path: '/',
+    inactiveClass: 'bg-[#DCFCE7] border-[#86EFAC] text-[#14532D] hover:bg-[#BBF7D0]',
+    activeClass: 'bg-[#15803D] border-[#15803D] text-white shadow-md',
+  },
+  {
+    key: 'wishes',
+    label: 'Live Wishes',
+    path: '/wishes',
+    inactiveClass: 'bg-[#FEF3C7] border-[#FCD34D] text-[#78350F] hover:bg-[#FDE68A]',
+    activeClass: 'bg-[#B45309] border-[#B45309] text-white shadow-md',
+  },
+  {
+    key: 'calendar',
+    label: 'Calendar',
+    path: '/calendar',
+    inactiveClass: 'bg-[#DBEAFE] border-[#93C5FD] text-[#1E3A8A] hover:bg-[#BFDBFE]',
+    activeClass: 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-md',
+  },
+  {
+    key: 'local',
+    label: 'Local',
+    path: '/local',
+    inactiveClass: 'bg-[#FEE2E2] border-[#FCA5A5] text-[#7F1D1D] hover:bg-[#FECACA]',
+    activeClass: 'bg-[#B91C1C] border-[#B91C1C] text-white shadow-md',
+  },
 ];
 
 const GREET_SEARCH_ITEMS = [
@@ -87,11 +117,11 @@ export function AppTopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full h-12 bg-[#FAF7F2]/95 backdrop-blur-sm border-b border-[#E8E2D9]">
-        <div className="w-full max-w-md mx-auto h-full px-2 flex items-center justify-between gap-1">
+      <header className="sticky top-0 z-40 w-full min-h-[60px] py-2 bg-[#FAF7F2]/95 backdrop-blur-sm border-b border-[#E8E2D9]">
+        <div className="w-full max-w-md mx-auto px-2 flex items-center gap-1.5 sm:gap-2">
           <nav
             aria-label="Primary Navigation"
-            className="flex-1 h-full flex items-center justify-between"
+            className="flex-1 min-w-0 grid grid-cols-4 gap-1.5 sm:gap-2"
           >
             {TABS.map((tab) => {
               const isActive = activeKey === tab.key;
@@ -100,16 +130,11 @@ export function AppTopBar() {
                   key={tab.key}
                   type="button"
                   onClick={() => navigate(tab.path)}
-                  className={`relative h-full px-1.5 sm:px-2 text-[12px] sm:text-[13px] whitespace-nowrap transition-colors ${
-                    isActive
-                      ? 'font-bold text-[#1C1917]'
-                      : 'font-medium text-[#78716C] hover:text-[#1C1917]'
+                  className={`min-h-[44px] px-1.5 py-2 rounded-xl border-2 text-xs sm:text-sm font-bold flex items-center justify-center text-center leading-tight shadow-sm active:scale-95 transition ${
+                    isActive ? tab.activeClass : tab.inactiveClass
                   }`}
                 >
                   <span>{tab.label}</span>
-                  {isActive && (
-                    <span className="absolute bottom-0 inset-x-1 h-[2.5px] rounded-full bg-[#15803D]" />
-                  )}
                 </button>
               );
             })}
@@ -119,7 +144,7 @@ export function AppTopBar() {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search greetings, calendar, and local directory"
-            className="min-w-[40px] h-10 rounded-xl flex items-center justify-center text-[#57534E] hover:bg-[#EFE9DF] hover:text-[#1C1917] transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#EFE9DF] border-2 border-[#DFD6C7] flex items-center justify-center text-[#1C1917] shadow-sm active:scale-95 hover:bg-[#E5DDD0] transition shrink-0"
           >
             <Search className="w-4 h-4" />
           </button>
