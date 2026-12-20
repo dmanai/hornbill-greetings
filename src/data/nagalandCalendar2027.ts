@@ -9,6 +9,7 @@ export interface NagalandCalendarEvent {
   date: string; // YYYY-MM-DD
   endDate?: string; // optional YYYY-MM-DD
   displayDate: string;
+  year?: number; // defaults to 2027
   month: number; // 1..12
   day: number; // 1..31
   title: string;
@@ -51,6 +52,61 @@ export const FULL_MONTH_NAMES = [
 ];
 
 export const NAGALAND_CALENDAR_2027: NagalandCalendarEvent[] = [
+  // December 2026
+  {
+    id: '2026-12-01-hornbill',
+    date: '2026-12-01',
+    endDate: '2026-12-10',
+    displayDate: '1–10 Dec 2026',
+    year: 2026,
+    month: 12,
+    day: 1,
+    title: 'Hornbill Festival 2026',
+    category: 'Tribal Festival',
+    district: 'Kisama, Kohima',
+    note: 'Festival of Festivals uniting all Naga tribes in song, dance, and craft.',
+    greetPrompt: 'Share the joy of the Hornbill Festival 2026!',
+  },
+  {
+    id: '2026-12-23',
+    date: '2026-12-23',
+    endDate: '2026-12-31',
+    displayDate: '23–31 Dec 2026',
+    year: 2026,
+    month: 12,
+    day: 23,
+    title: 'Christmas Break 2026',
+    category: 'Church',
+    district: 'All Nagaland',
+    note: 'Statewide Christmas holiday week, carols, and family gatherings.',
+  },
+  {
+    id: '2026-12-25',
+    date: '2026-12-25',
+    displayDate: '25 Dec 2026',
+    year: 2026,
+    month: 12,
+    day: 25,
+    title: 'Christmas Day 2026',
+    category: 'Church',
+    district: 'All Nagaland',
+    note: 'Joyful celebration of the birth of Christ across Nagaland.',
+    greetPrompt: 'Christmas is coming — send warm wishes to loved ones!',
+  },
+  {
+    id: '2026-12-31',
+    date: '2026-12-31',
+    displayDate: '31 Dec 2026',
+    year: 2026,
+    month: 12,
+    day: 31,
+    title: "New Year's Eve 2026",
+    category: 'Church',
+    district: 'All Nagaland',
+    note: 'Watchnight services and thanksgiving as we welcome 2027.',
+    greetPrompt: "Share warm New Year's Eve blessings with family and friends!",
+  },
+  // 2027 Events
   {
     id: '2027-01-01',
     date: '2027-01-01',

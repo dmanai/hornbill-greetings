@@ -25,6 +25,7 @@ service cloud.firestore {
           'message',
           'senderName',
           'imageDataUrl',
+          'customTheme',
           'createdAt',
           'expiresAt'
         ])
@@ -33,7 +34,7 @@ service cloud.firestore {
         && request.resource.data.id.size() >= 4
         && request.resource.data.id.size() <= 20
         && request.resource.data.mode in ['quick', 'card916']
-        && request.resource.data.themeId in ['christmas', 'newyear', 'birthday', 'anniversary', 'rip']
+        && request.resource.data.themeId in ['christmas', 'newyear', 'birthday', 'anniversary', 'rip', 'festival', 'custom']
         && request.resource.data.recipientName is string
         && request.resource.data.recipientName.size() >= 1
         && request.resource.data.recipientName.size() <= 100
@@ -54,6 +55,19 @@ service cloud.firestore {
           (
             request.resource.data.imageDataUrl is string &&
             request.resource.data.imageDataUrl.size() < 220000
+          )
+        )
+        && (
+          !('customTheme' in request.resource.data) ||
+          (
+            request.resource.data.customTheme is map &&
+            request.resource.data.customTheme.keys().hasOnly(['accentColor', 'bgTint', 'badgeText']) &&
+            request.resource.data.customTheme.accentColor is string &&
+            request.resource.data.customTheme.accentColor.size() <= 20 &&
+            request.resource.data.customTheme.bgTint is string &&
+            request.resource.data.customTheme.bgTint.size() <= 20 &&
+            request.resource.data.customTheme.badgeText is string &&
+            request.resource.data.customTheme.badgeText.size() <= 40
           )
         );
     }

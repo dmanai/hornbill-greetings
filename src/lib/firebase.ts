@@ -7,7 +7,13 @@ import {
   Timestamp,
   type Firestore,
 } from 'firebase/firestore';
-import type { CreateGreetingInput, GreetingDocument, ThemeId, StudioMode } from '../types/greeting';
+import type {
+  CreateGreetingInput,
+  CustomThemeStyle,
+  GreetingDocument,
+  ThemeId,
+  StudioMode,
+} from '../types/greeting';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
@@ -81,6 +87,13 @@ export async function createGreeting(input: CreateGreetingInput): Promise<Greeti
   if (input.imageDataUrl) {
     payload.imageDataUrl = input.imageDataUrl;
   }
+  if (input.customTheme) {
+    payload.customTheme = {
+      accentColor: input.customTheme.accentColor,
+      bgTint: input.customTheme.bgTint,
+      badgeText: input.customTheme.badgeText.trim().slice(0, 40),
+    };
+  }
 
   await setDoc(doc(db, 'greetings', shortId), payload);
 
@@ -93,6 +106,7 @@ export async function createGreeting(input: CreateGreetingInput): Promise<Greeti
     message: input.message.trim(),
     senderName: input.senderName.trim(),
     imageDataUrl: input.imageDataUrl,
+    customTheme: input.customTheme,
     createdAtMs: nowMs,
     expiresAtMs,
   };
@@ -128,6 +142,18 @@ export async function fetchGreetingById(id: string): Promise<FetchGreetingResult
 
     const themeId = (data.themeId as ThemeId) || 'newyear';
     const mode = (data.mode as StudioMode) || 'quick';
+    const rawCustom = data.customTheme as Partial<CustomThemeStyle> | undefined;
+    const customTheme: CustomThemeStyle | undefined =
+      rawCustom &&
+      typeof rawCustom.accentColor === 'string' &&
+      typeof rawCustom.bgTint === 'string' &&
+      typeof rawCustom.badgeText === 'string'
+        ? {
+            accentColor: rawCustom.accentColor,
+            bgTint: rawCustom.bgTint,
+            badgeText: rawCustom.badgeText,
+          }
+        : undefined;
 
     return {
       status: 'ok',
@@ -140,6 +166,7 @@ export async function fetchGreetingById(id: string): Promise<FetchGreetingResult
         message: String(data.message || ''),
         senderName: String(data.senderName || ''),
         imageDataUrl: typeof data.imageDataUrl === 'string' ? data.imageDataUrl : undefined,
+        customTheme,
         createdAtMs,
         expiresAtMs,
       },

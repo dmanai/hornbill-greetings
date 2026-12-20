@@ -83,5 +83,21 @@ export function ThemeArtwork({ themeId, className = 'w-full h-14' }: ThemeArtwor
           <circle cx="160" cy="32" r="5" fill="#A8A29E" />
         </svg>
       );
+
+    case 'festival':
+    case 'custom':
+    default:
+      return (
+        <svg viewBox="0 0 320 64" className={className} fill="none" aria-hidden="true">
+          <line x1="28" y1="32" x2="124" y2="32" stroke="#B8860B" strokeWidth="2" strokeOpacity="0.6" />
+          <line x1="196" y1="32" x2="292" y2="32" stroke="#B8860B" strokeWidth="2" strokeOpacity="0.6" />
+          <circle cx="128" cy="32" r="4" fill="#15803D" fillOpacity="0.75" />
+          <circle cx="192" cy="32" r="4" fill="#15803D" fillOpacity="0.75" />
+          <polygon
+            points="160,10 165,25 180,25 168,34 173,49 160,40 147,49 152,34 140,25 155,25"
+            fill="#B8860B"
+          />
+        </svg>
+      );
   }
 }

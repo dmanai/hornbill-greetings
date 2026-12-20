@@ -18,7 +18,7 @@ import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
 import { THEMES } from '../config/themes';
 import { findUpcomingFestivalAlert } from '../data/nagalandCalendar2027';
 import { createGreeting, generateShortId, isFirebaseConfigured } from '../lib/firebase';
-import type { GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
+import type { CustomThemeStyle, GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
 
 type OccasionKey =
   | 'goodmorning'
@@ -28,7 +28,8 @@ type OccasionKey =
   | 'festival'
   | 'anniversary'
   | 'churchprayer'
-  | 'rip';
+  | 'rip'
+  | 'congratulations';
 
 const OCCASION_OPTIONS: Array<{
   id: OccasionKey;
@@ -68,7 +69,7 @@ const OCCASION_OPTIONS: Array<{
   {
     id: 'festival',
     label: 'Festival',
-    themeId: 'christmas',
+    themeId: 'festival',
     title: 'Warm Festival Wishes',
     message: 'Wishing you and your family joy, peace, and warm festive moments.',
   },
@@ -93,6 +94,13 @@ const OCCASION_OPTIONS: Array<{
     title: 'In Loving Memory',
     message: 'With deepest sympathy and prayers. May cherished memories bring peace.',
   },
+  {
+    id: 'congratulations',
+    label: 'Congratulations',
+    themeId: 'custom',
+    title: 'Congratulations!',
+    message: 'Congratulations on your achievement! Wishing you continued success and blessings.',
+  },
 ];
 
 const THEME_GRID: Array<{
@@ -105,9 +113,28 @@ const THEME_GRID: Array<{
   { id: 'newyear', label: 'New Year', themeId: 'newyear', swatch: '#D97706' },
   { id: 'birthday', label: 'Birthday', themeId: 'birthday', swatch: '#C2410C' },
   { id: 'anniversary', label: 'Anniversary', themeId: 'anniversary', swatch: '#881337' },
-  { id: 'festival', label: 'Festival', themeId: 'christmas', swatch: '#B8860B' },
+  { id: 'festival', label: 'Festival', themeId: 'festival', swatch: '#B8860B' },
   { id: 'rip', label: 'RIP', themeId: 'rip', swatch: '#78716C' },
+  { id: 'custom', label: 'Custom', themeId: 'custom', swatch: 'linear-gradient(135deg,#15803D,#D97706)' },
 ];
+
+const CUSTOM_ACCENT_PRESETS = [
+  { label: 'Forest Green', value: '#15803D' },
+  { label: 'Warm Gold', value: '#B8860B' },
+  { label: 'Deep Maroon', value: '#881337' },
+  { label: 'Terracotta', value: '#C2410C' },
+  { label: 'Royal Teal', value: '#0F766E' },
+];
+
+const CUSTOM_BG_TINTS = [
+  { label: 'Ivory', value: '#FAF7F2' },
+  { label: 'Soft Sage', value: '#F0F5F1' },
+  { label: 'Warm Blush', value: '#FDF2F2' },
+  { label: 'Golden Cream', value: '#FDF8EB' },
+  { label: 'Slate', value: '#F1F5F9' },
+];
+
+const CUSTOM_BADGE_PRESETS = ['CONGRATULATIONS', 'GOD BLESS', 'SPECIAL DAY'];
 
 const TONE_PRESETS: Array<{ label: string; text: string }> = [
   {
@@ -128,6 +155,25 @@ const TONE_PRESETS: Array<{ label: string; text: string }> = [
   },
 ];
 
+const CONGRATS_TONE_PRESETS: Array<{ label: string; text: string }> = [
+  {
+    label: 'Short',
+    text: 'Congratulations! So happy and proud of you!',
+  },
+  {
+    label: 'Warm',
+    text: 'Heartfelt congratulations on this wonderful milestone. Wishing you bright days ahead!',
+  },
+  {
+    label: 'Naga English',
+    text: 'Congratulations! So glad for your good news. May God bless you more and more.',
+  },
+  {
+    label: 'Bible Verse',
+    text: '“May He give you the desire of your heart and make all your plans succeed.” — Ps 20:4',
+  },
+];
+
 const STEPS = ['Occasion', 'Theme', 'Photo', 'Message', 'Preview', 'Share'];
 const MAX_MSG_CHARS = 120;
 
@@ -137,6 +183,11 @@ export function CreatorStudio() {
   const [themeKey, setThemeKey] = useState<string>('newyear');
   const [themeId, setThemeId] = useState<ThemeId>('newyear');
   const [mode, setMode] = useState<StudioMode>('quick');
+  const [customTheme, setCustomTheme] = useState<CustomThemeStyle>({
+    accentColor: '#15803D',
+    bgTint: '#FAF7F2',
+    badgeText: 'CONGRATULATIONS',
+  });
 
   const [recipientName, setRecipientName] = useState('');
   const [title, setTitle] = useState(OCCASION_OPTIONS[0].title);
@@ -155,7 +206,21 @@ export function CreatorStudio() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const upcomingFestival = findUpcomingFestivalAlert();
-  const activeTheme = THEMES[themeId];
+  const baseTheme = THEMES[themeId] || THEMES.newyear;
+  const activeTheme =
+    themeId === 'custom'
+      ? {
+          ...baseTheme,
+          label: customTheme.badgeText.trim() || 'Special Day',
+          primaryColor: customTheme.accentColor,
+          secondaryColor: customTheme.accentColor,
+          cardBg: customTheme.bgTint,
+          cardBorder: customTheme.accentColor,
+          badgeBg: `${customTheme.accentColor}1A`,
+          badgeText: customTheme.accentColor,
+        }
+      : baseTheme;
+  const activeTonePresets = occasion === 'congratulations' ? CONGRATS_TONE_PRESETS : TONE_PRESETS;
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ id: Date.now(), type, message: msg });
@@ -170,7 +235,7 @@ export function CreatorStudio() {
     if (qType === 'festival' && qTitle) {
       setOccasion('festival');
       setThemeKey('festival');
-      setThemeId('christmas');
+      setThemeId('festival');
       setTitle(qTitle);
       setMessage(
         qDate
@@ -198,6 +263,9 @@ export function CreatorStudio() {
     setOccasion(opt.id);
     setThemeId(opt.themeId);
     setThemeKey(opt.id === 'festival' ? 'festival' : opt.themeId);
+    if (opt.id === 'congratulations') {
+      setCustomTheme((prev) => ({ ...prev, badgeText: 'CONGRATULATIONS' }));
+    }
     setTitle(opt.title);
     setMessage(opt.message.slice(0, MAX_MSG_CHARS));
     setCurrentStep(2);
@@ -207,8 +275,10 @@ export function CreatorStudio() {
     setThemeKey(item.id);
     setThemeId(item.themeId);
     const theme = THEMES[item.themeId];
-    setTitle(item.id === 'festival' ? 'Warm Festival Wishes' : theme.defaultTitle);
-    setMessage(theme.defaultMessage.slice(0, MAX_MSG_CHARS));
+    if (item.id !== 'custom') {
+      setTitle(item.id === 'festival' ? 'Warm Festival Wishes' : theme.defaultTitle);
+      setMessage(theme.defaultMessage.slice(0, MAX_MSG_CHARS));
+    }
     setCurrentStep(3);
   };
 
@@ -216,7 +286,7 @@ export function CreatorStudio() {
     if (!upcomingFestival) return;
     setOccasion('festival');
     setThemeKey('festival');
-    setThemeId('christmas');
+    setThemeId('festival');
     setTitle(upcomingFestival.title);
     setMessage(
       `Warm wishes and blessings this ${upcomingFestival.title}!`.slice(0, MAX_MSG_CHARS)
@@ -323,6 +393,7 @@ export function CreatorStudio() {
         message: finalMessage,
         senderName: finalSender,
         imageDataUrl,
+        customTheme: themeId === 'custom' ? customTheme : undefined,
         createdAtMs: nowMs,
         expiresAtMs: nowMs + 72 * 60 * 60 * 1000,
       });
@@ -339,6 +410,7 @@ export function CreatorStudio() {
         message: finalMessage,
         senderName: finalSender,
         imageDataUrl,
+        customTheme: themeId === 'custom' ? customTheme : undefined,
       });
       setIsLocalPreviewShare(false);
       setCreatedGreeting(doc);
@@ -427,6 +499,7 @@ export function CreatorStudio() {
               message={message}
               senderName={senderName}
               imageDataUrl={imageDataUrl}
+              customTheme={themeId === 'custom' ? customTheme : undefined}
               showBadges={false}
             />
           )}
@@ -476,13 +549,118 @@ export function CreatorStudio() {
                   >
                     <span
                       className="w-6 h-6 rounded-full border border-white shadow-xs"
-                      style={{ backgroundColor: item.swatch }}
+                      style={{ background: item.swatch }}
                     />
                     <span className="text-xs font-semibold text-[#1C1917]">{item.label}</span>
                   </button>
                 );
               })}
             </div>
+
+            {/* Inline Custom Theme Customizer */}
+            {themeId === 'custom' && (
+              <div className="rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] p-3.5 space-y-3.5">
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[#1C1917]">
+                    Accent &amp; Border Color
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {CUSTOM_ACCENT_PRESETS.map((c) => {
+                      const active = customTheme.accentColor.toLowerCase() === c.value.toLowerCase();
+                      return (
+                        <button
+                          key={c.value}
+                          type="button"
+                          onClick={() =>
+                            setCustomTheme((prev) => ({ ...prev, accentColor: c.value }))
+                          }
+                          title={c.label}
+                          aria-label={c.label}
+                          className={`w-9 h-9 rounded-full border-2 transition-transform ${
+                            active ? 'border-[#1C1917] scale-110' : 'border-white shadow-xs'
+                          }`}
+                          style={{ backgroundColor: c.value }}
+                        />
+                      );
+                    })}
+                    <label className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-full bg-[#FFFFFF] border border-[#E8E2D9] text-xs font-semibold text-[#1C1917] cursor-pointer">
+                      <input
+                        type="color"
+                        value={customTheme.accentColor}
+                        onChange={(e) =>
+                          setCustomTheme((prev) => ({ ...prev, accentColor: e.target.value }))
+                        }
+                        className="w-5 h-5 rounded border-0 bg-transparent p-0 cursor-pointer"
+                      />
+                      <span>Pick</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[#1C1917]">Background Tint</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CUSTOM_BG_TINTS.map((tint) => {
+                      const active = customTheme.bgTint.toLowerCase() === tint.value.toLowerCase();
+                      return (
+                        <button
+                          key={tint.label}
+                          type="button"
+                          onClick={() =>
+                            setCustomTheme((prev) => ({ ...prev, bgTint: tint.value }))
+                          }
+                          className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'border-[#15803D] bg-[#ECFDF5] text-[#15803D]'
+                              : 'border-[#E8E2D9] bg-[#FFFFFF] text-[#1C1917]'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-[#D6D3D1]"
+                            style={{ backgroundColor: tint.value }}
+                          />
+                          <span>{tint.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="customBadgeText"
+                    className="block text-xs font-bold text-[#1C1917]"
+                  >
+                    Header Badge Text
+                  </label>
+                  <input
+                    id="customBadgeText"
+                    type="text"
+                    maxLength={40}
+                    value={customTheme.badgeText}
+                    onChange={(e) =>
+                      setCustomTheme((prev) => ({ ...prev, badgeText: e.target.value }))
+                    }
+                    placeholder="e.g. CONGRATULATIONS"
+                    className="w-full min-h-[48px] px-3 rounded-xl bg-[#FFFFFF] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {CUSTOM_BADGE_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          setCustomTheme((prev) => ({ ...prev, badgeText: preset }))
+                        }
+                        className="min-h-[34px] px-2.5 rounded-full bg-[#EFE9DF] border border-[#E8E2D9] text-[11px] font-bold text-[#1C1917]"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
@@ -567,7 +745,7 @@ export function CreatorStudio() {
                 className="w-full p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {TONE_PRESETS.map((tone) => (
+                {activeTonePresets.map((tone) => (
                   <button
                     key={tone.label}
                     type="button"

@@ -54,6 +54,27 @@ interface PersonalPlan {
 const PLANS_STORAGE_KEY = 'hornbill_calendar_plans_v1';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
+type PeriodOption = {
+  id: string;
+  label: string;
+  year: number; // 0 for All
+  month: number; // 0 for All, 1..12
+};
+
+const PERIOD_OPTIONS: PeriodOption[] = [
+  { id: '2026-12', label: 'Dec 26', year: 2026, month: 12 },
+  { id: 'all', label: 'All', year: 0, month: 0 },
+  ...Array.from({ length: 12 }, (_, idx) => {
+    const m = idx + 1;
+    return {
+      id: `2027-${String(m).padStart(2, '0')}`,
+      label: CALENDAR_MONTHS[m],
+      year: 2027,
+      month: m,
+    };
+  }),
+];
+
 function loadPlans(): PersonalPlan[] {
   try {
     const raw = localStorage.getItem(PLANS_STORAGE_KEY);
@@ -127,20 +148,32 @@ function getFestivalDotColor(category: NagalandCalendarEvent['category']): strin
 export function CalendarPage() {
   const navigate = useNavigate();
   const today = useMemo(() => new Date(), []);
+  const todayYear = today.getFullYear();
   const todayMonth = today.getMonth() + 1;
   const todayDay = today.getDate();
+  const todayIso = `${todayYear}-${pad2(todayMonth)}-${pad2(todayDay)}`;
 
-  const [selectedMonth, setSelectedMonth] = useState<number>(todayMonth);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const initialPeriod = useMemo(() => {
+    const match = PERIOD_OPTIONS.find((p) => p.year === todayYear && p.month === todayMonth);
+    return match ? match.id : '2026-12';
+  }, [todayYear, todayMonth]);
+
+  const [selectedPeriodId, setSelectedPeriodId] = useState<string>(initialPeriod);
+  const [selectedDate, setSelectedDate] = useState<string | null>(todayIso);
   const [activeEvent, setActiveEvent] = useState<NagalandCalendarEvent | null>(null);
 
   const [plans, setPlans] = useState<PersonalPlan[]>(() => loadPlans());
-  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [showPlanForm, setShowPlanForm] = useState(false);
   const [planTitle, setPlanTitle] = useState('');
-  const [planDate, setPlanDate] = useState(`2027-${pad2(todayMonth)}-${pad2(todayDay)}`);
+  const [planDate, setPlanDate] = useState(todayIso);
   const [planCategory, setPlanCategory] = useState<PlanCategory>('Things to Do');
   const [planNote, setPlanNote] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  const selectedPeriod = useMemo(
+    () => PERIOD_OPTIONS.find((p) => p.id === selectedPeriodId) || PERIOD_OPTIONS[0],
+    [selectedPeriodId]
+  );
 
   useEffect(() => {
     savePlans(plans);
@@ -151,19 +184,32 @@ export function CalendarPage() {
   };
 
   const handleJumpToday = () => {
-    const iso = `2027-${pad2(todayMonth)}-${pad2(todayDay)}`;
-    setSelectedMonth(todayMonth);
-    setSelectedDate(iso);
+    const match = PERIOD_OPTIONS.find((p) => p.year === todayYear && p.month === todayMonth);
+    setSelectedPeriodId(match ? match.id : '2026-12');
+    setSelectedDate(todayIso);
     setActiveEvent(null);
   };
 
   const openAddPlan = (defaultDate?: string) => {
-    const fallbackMonth = selectedMonth === 0 ? todayMonth : selectedMonth;
-    setPlanDate(defaultDate || selectedDate || `2027-${pad2(fallbackMonth)}-${pad2(todayDay)}`);
+    const fallbackDate =
+      defaultDate ||
+      selectedDate ||
+      (selectedPeriod.year > 0
+        ? `${selectedPeriod.year}-${pad2(selectedPeriod.month)}-01`
+        : todayIso);
+    setPlanDate(fallbackDate);
     setPlanTitle('');
     setPlanCategory('Things to Do');
     setPlanNote('');
-    setShowPlanModal(true);
+    setShowPlanForm(true);
+  };
+
+  const handleToggleAddPlan = () => {
+    if (showPlanForm) {
+      setShowPlanForm(false);
+    } else {
+      openAddPlan();
+    }
   };
 
   const handleSavePlan = (e: FormEvent) => {
@@ -185,12 +231,15 @@ export function CalendarPage() {
       createdAt: Date.now(),
     };
     setPlans((prev) => [created, ...prev].sort((a, b) => a.date.localeCompare(b.date)));
-    const m = Number(planDate.split('-')[1]);
-    if (m >= 1 && m <= 12) {
-      setSelectedMonth(m);
+    const [yStr, mStr] = planDate.split('-');
+    const periodMatch = PERIOD_OPTIONS.find(
+      (p) => p.year === Number(yStr) && p.month === Number(mStr)
+    );
+    if (periodMatch) {
+      setSelectedPeriodId(periodMatch.id);
       setSelectedDate(planDate);
     }
-    setShowPlanModal(false);
+    setShowPlanForm(false);
     showToast('success', 'Plan saved to your personal calendar.');
   };
 
@@ -225,17 +274,17 @@ export function CalendarPage() {
     );
   };
 
-  // Calendar grid computation for selectedMonth (1..12) in 2027
+  // Calendar grid computation for selectedPeriod when a specific year+month is selected
   const monthGrid = useMemo(() => {
-    if (selectedMonth < 1 || selectedMonth > 12) return [];
-    const firstWeekday = new Date(2027, selectedMonth - 1, 1).getDay(); // 0=Sun..6=Sat
-    const daysInMonth = new Date(2027, selectedMonth, 0).getDate();
+    if (selectedPeriod.year === 0 || selectedPeriod.month === 0) return [];
+    const firstWeekday = new Date(selectedPeriod.year, selectedPeriod.month - 1, 1).getDay();
+    const daysInMonth = new Date(selectedPeriod.year, selectedPeriod.month, 0).getDate();
     const cells: Array<number | null> = [];
     for (let i = 0; i < firstWeekday; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) cells.push(d);
     while (cells.length % 7 !== 0) cells.push(null);
     return cells;
-  }, [selectedMonth]);
+  }, [selectedPeriod]);
 
   const eventsByDay = useMemo(() => {
     const map = new Map<string, NagalandCalendarEvent[]>();
@@ -259,8 +308,11 @@ export function CalendarPage() {
 
   const filteredEvents = useMemo(() => {
     let list = NAGALAND_CALENDAR_2027;
-    if (selectedMonth > 0) {
-      list = list.filter((ev) => ev.month === selectedMonth);
+    if (selectedPeriod.year > 0 && selectedPeriod.month > 0) {
+      list = list.filter((ev) => {
+        const evYear = ev.year ?? 2027;
+        return evYear === selectedPeriod.year && ev.month === selectedPeriod.month;
+      });
     }
     if (selectedDate) {
       const exact = list.filter((ev) => {
@@ -271,19 +323,19 @@ export function CalendarPage() {
       return exact;
     }
     return list;
-  }, [selectedMonth, selectedDate]);
+  }, [selectedPeriod, selectedDate]);
 
   const filteredPlans = useMemo(() => {
     let list = plans;
-    if (selectedMonth > 0) {
-      const prefix = `2027-${pad2(selectedMonth)}-`;
+    if (selectedPeriod.year > 0 && selectedPeriod.month > 0) {
+      const prefix = `${selectedPeriod.year}-${pad2(selectedPeriod.month)}-`;
       list = list.filter((p) => p.date.startsWith(prefix));
     }
     if (selectedDate) {
       list = list.filter((p) => p.date === selectedDate);
     }
     return [...list].sort((a, b) => a.date.localeCompare(b.date));
-  }, [plans, selectedMonth, selectedDate]);
+  }, [plans, selectedPeriod, selectedDate]);
 
   const renderEventActions = (opts: {
     title: string;
@@ -343,7 +395,7 @@ export function CalendarPage() {
               className="min-h-[48px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#57534E] hover:text-[#1C1917]"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to 2027 Calendar</span>
+              <span>Back to Calendar</span>
             </button>
 
             <article className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 shadow-xs space-y-4">
@@ -381,7 +433,10 @@ export function CalendarPage() {
 
               <button
                 type="button"
-                onClick={() => openAddPlan(activeEvent.date)}
+                onClick={() => {
+                  setActiveEvent(null);
+                  openAddPlan(activeEvent.date);
+                }}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#F3ECE1] border border-[#E8E2D9] text-[#1C1917] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-4 h-4 text-[#15803D]" />
@@ -394,24 +449,100 @@ export function CalendarPage() {
         ) : (
           <>
             {/* Header */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="font-display text-2xl font-bold text-[#1C1917]">
-                  2027 Nagaland Calendar
-                </h1>
-                <p className="text-xs text-[#57534E] mt-0.5">
-                  Holidays, tribal festivals, church dates &amp; personal planner.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => openAddPlan()}
-                className="shrink-0 min-h-[48px] px-3.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Plan</span>
-              </button>
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl font-bold text-[#1C1917] leading-tight">
+                Nagaland Calendar (Dec 2026 – 2027)
+              </h1>
+              <p className="text-xs text-[#57534E]">
+                Holidays, tribal festivals, church dates &amp; personal planner.
+              </p>
             </div>
+
+            {/* Hide/Show Inline Add Plan Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleAddPlan}
+              className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+                showPlanForm
+                  ? 'bg-[#EFE9DF] hover:bg-[#E5DCCD] border border-[#E8E2D9] text-[#1C1917]'
+                  : 'bg-[#15803D] hover:bg-[#166534] text-white'
+              }`}
+            >
+              {showPlanForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>{showPlanForm ? 'Hide Plan Form' : '+ Add Plan'}</span>
+            </button>
+
+            {/* Collapsible Inline Personal Planner Form */}
+            {showPlanForm && (
+              <form
+                onSubmit={handleSavePlan}
+                className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 shadow-xs space-y-3"
+              >
+                <h2 className="text-sm font-bold text-[#1C1917]">Add Personal Plan</h2>
+                <div>
+                  <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                    Event / Plan Title
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={planTitle}
+                    onChange={(e) => setPlanTitle(e.target.value)}
+                    placeholder="e.g. Cousin's Wedding, Church Youth Picnic..."
+                    className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#57534E] mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={planDate}
+                      onChange={(e) => setPlanDate(e.target.value)}
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={planCategory}
+                      onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
+                    >
+                      {PLAN_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                    Note (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={200}
+                    value={planNote}
+                    onChange={(e) => setPlanNote(e.target.value)}
+                    placeholder="Venue, time, or short reminder..."
+                    className="w-full p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold transition-colors"
+                >
+                  Save Plan
+                </button>
+              </form>
+            )}
 
             {/* Sticky Month Filter Row + Today Button */}
             <div className="sticky top-[48px] z-20 -mx-4 px-4 py-2 bg-[#FAF7F2]/95 backdrop-blur-xs border-b border-[#E8E2D9]/70 flex items-center gap-2">
@@ -423,14 +554,14 @@ export function CalendarPage() {
                 Today
               </button>
               <div className="flex-1 flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                {CALENDAR_MONTHS.map((label, idx) => {
-                  const active = selectedMonth === idx;
+                {PERIOD_OPTIONS.map((p) => {
+                  const active = selectedPeriodId === p.id;
                   return (
                     <button
-                      key={label}
+                      key={p.id}
                       type="button"
                       onClick={() => {
-                        setSelectedMonth(idx);
+                        setSelectedPeriodId(p.id);
                         setSelectedDate(null);
                       }}
                       className={`shrink-0 min-h-[40px] px-3.5 rounded-full border text-xs font-bold whitespace-nowrap transition-colors ${
@@ -439,7 +570,7 @@ export function CalendarPage() {
                           : 'bg-[#FFFFFF] text-[#57534E] border-[#E8E2D9] hover:bg-[#F3ECE1]'
                       }`}
                     >
-                      {label}
+                      {p.label}
                     </button>
                   );
                 })}
@@ -447,11 +578,11 @@ export function CalendarPage() {
             </div>
 
             {/* Full Month-Days Calendar Grid */}
-            {selectedMonth > 0 && (
+            {selectedPeriod.year > 0 && selectedPeriod.month > 0 && (
               <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-3.5 shadow-2xs space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
-                    {FULL_MONTH_NAMES[selectedMonth]} 2027
+                    {FULL_MONTH_NAMES[selectedPeriod.month]} {selectedPeriod.year}
                   </h2>
                   {selectedDate && (
                     <button
@@ -466,10 +597,7 @@ export function CalendarPage() {
 
                 <div className="grid grid-cols-7 gap-1 text-center">
                   {WEEKDAYS.map((wd) => (
-                    <div
-                      key={wd}
-                      className="text-[11px] font-bold text-[#78716C] py-1"
-                    >
+                    <div key={wd} className="text-[11px] font-bold text-[#78716C] py-1">
                       {wd}
                     </div>
                   ))}
@@ -477,11 +605,11 @@ export function CalendarPage() {
                     if (day === null) {
                       return <div key={`empty-${i}`} className="h-10" />;
                     }
-                    const iso = `2027-${pad2(selectedMonth)}-${pad2(day)}`;
+                    const iso = `${selectedPeriod.year}-${pad2(selectedPeriod.month)}-${pad2(day)}`;
                     const dayFestivals = eventsByDay.get(iso) || [];
                     const dayPlans = plansByDay.get(iso) || [];
                     const isSelected = selectedDate === iso;
-                    const isToday = selectedMonth === todayMonth && day === todayDay;
+                    const isToday = iso === todayIso;
 
                     return (
                       <button
@@ -492,7 +620,7 @@ export function CalendarPage() {
                           isSelected
                             ? 'bg-[#15803D] text-white'
                             : isToday
-                              ? 'bg-[#EFE9DF] text-[#15803D] border border-[#15803D]/40'
+                              ? 'bg-[#EFE9DF] text-[#15803D] border border-[#15803D]/60 font-bold'
                               : 'hover:bg-[#F3ECE1] text-[#1C1917]'
                         }`}
                       >
@@ -604,16 +732,14 @@ export function CalendarPage() {
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#57534E]">
                 {selectedDate
                   ? `Events on ${formatDateDisplay(selectedDate)}`
-                  : selectedMonth === 0
-                    ? `All 2027 Events (${filteredEvents.length})`
-                    : `${FULL_MONTH_NAMES[selectedMonth]} Events (${filteredEvents.length})`}
+                  : selectedPeriod.year === 0
+                    ? `All Dec 2026 – 2027 Events (${filteredEvents.length})`
+                    : `${FULL_MONTH_NAMES[selectedPeriod.month]} ${selectedPeriod.year} Events (${filteredEvents.length})`}
               </h2>
 
               {filteredEvents.length === 0 ? (
                 <div className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 text-center space-y-3">
-                  <p className="text-sm text-[#57534E]">
-                    No listed festival on this date.
-                  </p>
+                  <p className="text-sm text-[#57534E]">No listed festival on this date.</p>
                   <button
                     type="button"
                     onClick={() => openAddPlan(selectedDate || undefined)}
@@ -668,90 +794,6 @@ export function CalendarPage() {
 
         <TrustNoteFooter />
       </main>
-
-      {/* Add Plan Modal */}
-      {showPlanModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 space-y-4 shadow-xl max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#1C1917]">Add Personal Plan</h2>
-              <button
-                type="button"
-                onClick={() => setShowPlanModal(false)}
-                aria-label="Close"
-                className="min-h-[48px] min-w-[48px] rounded-xl bg-[#FAF7F2] text-[#57534E] inline-flex items-center justify-center"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePlan} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#57534E] mb-1">
-                  Event / Plan Title
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={planTitle}
-                  onChange={(e) => setPlanTitle(e.target.value)}
-                  placeholder="e.g. Cousin's Wedding, Church Youth Picnic..."
-                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-[#57534E] mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={planDate}
-                    onChange={(e) => setPlanDate(e.target.value)}
-                    className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={planCategory}
-                    onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
-                    className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
-                  >
-                    {PLAN_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#57534E] mb-1">
-                  Note (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  maxLength={200}
-                  value={planNote}
-                  onChange={(e) => setPlanNote(e.target.value)}
-                  placeholder="Venue, time, or short reminder..."
-                  className="w-full p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] focus:outline-none focus:border-[#15803D]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold transition-colors"
-              >
-                Save Plan
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

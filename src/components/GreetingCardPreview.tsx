@@ -1,6 +1,6 @@
 import React from 'react';
 import { THEMES } from '../config/themes';
-import type { StudioMode, ThemeId } from '../types/greeting';
+import type { CustomThemeStyle, StudioMode, ThemeId } from '../types/greeting';
 import { ThemeArtwork } from './ThemeArtwork';
 
 export interface GreetingCardPreviewProps {
@@ -11,6 +11,7 @@ export interface GreetingCardPreviewProps {
   message: string;
   senderName: string;
   imageDataUrl?: string | null;
+  customTheme?: CustomThemeStyle;
   showBadges?: boolean;
   onUploadClick?: () => void;
 }
@@ -23,10 +24,24 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
   message,
   senderName,
   imageDataUrl,
+  customTheme,
   showBadges = true,
   onUploadClick,
 }) => {
-  const theme = THEMES[themeId] || THEMES.christmas;
+  const baseTheme = THEMES[themeId] || THEMES.christmas;
+  const theme =
+    themeId === 'custom' && customTheme
+      ? {
+          ...baseTheme,
+          label: customTheme.badgeText.trim() || 'Special Day',
+          primaryColor: customTheme.accentColor,
+          secondaryColor: customTheme.accentColor,
+          cardBg: customTheme.bgTint,
+          cardBorder: customTheme.accentColor,
+          badgeBg: `${customTheme.accentColor}1A`,
+          badgeText: customTheme.accentColor,
+        }
+      : baseTheme;
   const isUploadMode = mode === 'card916' || mode === 'upload916' || mode === 'upload';
 
   const cardElement = (() => {
@@ -140,7 +155,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
           className="flex flex-1 w-full flex-col justify-between rounded-2xl px-5 py-6 pb-7 text-center"
           style={{
             border: `1.5px solid ${theme.secondaryColor}55`,
-            background: `linear-gradient(180deg, ${theme.cardBg} 0%, #FAF6F0 100%)`,
+            background: `linear-gradient(180deg, ${theme.cardBg} 0%, ${theme.cardBg} 100%)`,
           }}
         >
           {/* Top Ornament & Theme Pill */}

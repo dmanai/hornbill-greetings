@@ -7,7 +7,9 @@ import {
   Flag,
   Loader2,
   MessageCircle,
+  Plus,
   Send,
+  X,
 } from 'lucide-react';
 import { AppTopBar } from '../components/AppTopBar';
 import { SkyBillboardSlot } from '../components/SkyBillboardSlot';
@@ -74,7 +76,8 @@ export function LiveWishesPage() {
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [myWallIds, setMyWallIds] = useState<string[]>(() => getMyWallIds());
 
-  // Create form state
+  // Create form state (collapsed by default)
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [occasion, setOccasion] = useState<OccasionId>('birthday');
   const [durationHours, setDurationHours] = useState<number>(72);
   const [recipientName, setRecipientName] = useState('');
@@ -468,137 +471,153 @@ export function LiveWishesPage() {
       <AppTopBar />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      <main className="w-full max-w-md mx-auto px-4 pt-4 pb-8 space-y-5">
+      <main className="w-full max-w-md mx-auto px-4 pt-4 pb-8 space-y-4">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-bold text-[#1C1917]">Live Wishes Wall</h1>
           <p className="text-sm text-[#57534E]">
-            Create a calm group wall for Birthdays, Weddings, Church Prayers, or Festivals.
+            Browse active group walls or start one for Birthdays, Weddings, Church Prayers, or Festivals.
           </p>
         </div>
 
-        {/* Create Wall Form */}
-        <form
-          onSubmit={handleCreateWall}
-          className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 shadow-xs space-y-4"
+        {/* Hide/Show Create Wall Toggle Button */}
+        <button
+          type="button"
+          onClick={() => setShowCreateForm((v) => !v)}
+          className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+            showCreateForm
+              ? 'bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#E8E2D9] text-[#1C1917]'
+              : 'bg-[#15803D] hover:bg-[#166534] text-white'
+          }`}
         >
-          {/* 2x2 Occasion Chips */}
-          <div className="space-y-2">
-            <span className="block text-sm font-bold text-[#1C1917]">Occasion</span>
-            <div className="grid grid-cols-2 gap-2">
-              {WISH_OCCASIONS.map((item) => {
-                const active = occasion === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setOccasion(item.id)}
-                    className={`min-h-[48px] px-3 rounded-xl border text-sm font-semibold transition-colors ${
-                      active
-                        ? 'bg-[#15803D] text-white border-[#15803D]'
-                        : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9] hover:bg-[#EFE9DF]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {showCreateForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <span>{showCreateForm ? 'Hide Form' : '+ Create Live Wishes Wall'}</span>
+        </button>
 
-          {/* Church Prayer Points Textarea */}
-          {occasion === 'good_friday' && (
+        {/* Collapsible Create Wall Form */}
+        {showCreateForm && (
+          <form
+            onSubmit={handleCreateWall}
+            className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 shadow-xs space-y-4"
+          >
+            {/* 2x2 Occasion Chips */}
+            <div className="space-y-2">
+              <span className="block text-sm font-bold text-[#1C1917]">Occasion</span>
+              <div className="grid grid-cols-2 gap-2">
+                {WISH_OCCASIONS.map((item) => {
+                  const active = occasion === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setOccasion(item.id)}
+                      className={`min-h-[48px] px-3 rounded-xl border text-sm font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#15803D] text-white border-[#15803D]'
+                          : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9] hover:bg-[#EFE9DF]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Church Prayer Points Textarea */}
+            {occasion === 'good_friday' && (
+              <div className="space-y-1.5">
+                <label htmlFor="prayerPoints" className="block text-sm font-bold text-[#1C1917]">
+                  Prayer Points
+                </label>
+                <textarea
+                  id="prayerPoints"
+                  rows={3}
+                  maxLength={600}
+                  value={prayerPoints}
+                  onChange={(e) => setPrayerPoints(e.target.value)}
+                  placeholder={'1. Healing & strength...\n2. Family peace...'}
+                  className="w-full p-3 rounded-xl bg-[#FEF3C7]/45 border border-[#D4AF37]/60 text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+                />
+              </div>
+            )}
+
+            {/* Flexible Auto-Delete Expiry Selector */}
+            <div className="space-y-2">
+              <span className="block text-sm font-bold text-[#1C1917]">Auto-Delete After</span>
+              <div className="grid grid-cols-4 gap-2">
+                {EXPIRY_OPTIONS.map((hrs) => {
+                  const active = durationHours === hrs;
+                  return (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => setDurationHours(hrs)}
+                      className={`min-h-[48px] rounded-xl border text-sm font-bold transition-colors ${
+                        active
+                          ? 'bg-[#15803D] text-white border-[#15803D]'
+                          : 'bg-[#EFE9DF] text-[#1C1917] border-[#E8E2D9]'
+                      }`}
+                    >
+                      {hrs}h
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <label htmlFor="prayerPoints" className="block text-sm font-bold text-[#1C1917]">
-                Prayer Points
+              <label htmlFor="wallRecipient" className="block text-sm font-semibold text-[#1C1917]">
+                Wishes For (Name or Family)
               </label>
-              <textarea
-                id="prayerPoints"
-                rows={3}
-                maxLength={600}
-                value={prayerPoints}
-                onChange={(e) => setPrayerPoints(e.target.value)}
-                placeholder={'1. Healing & strength...\n2. Family peace...'}
-                className="w-full p-3 rounded-xl bg-[#FEF3C7]/45 border border-[#D4AF37]/60 text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+              <input
+                id="wallRecipient"
+                type="text"
+                maxLength={80}
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                placeholder="e.g. Samuel & Grace"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
             </div>
-          )}
 
-          {/* Flexible Auto-Delete Expiry Selector */}
-          <div className="space-y-2">
-            <span className="block text-sm font-bold text-[#1C1917]">Auto-Delete After</span>
-            <div className="grid grid-cols-4 gap-2">
-              {EXPIRY_OPTIONS.map((hrs) => {
-                const active = durationHours === hrs;
-                return (
-                  <button
-                    key={hrs}
-                    type="button"
-                    onClick={() => setDurationHours(hrs)}
-                    className={`min-h-[48px] rounded-xl border text-sm font-bold transition-colors ${
-                      active
-                        ? 'bg-[#15803D] text-white border-[#15803D]'
-                        : 'bg-[#EFE9DF] text-[#1C1917] border-[#E8E2D9]'
-                    }`}
-                  >
-                    {hrs}h
-                  </button>
-                );
-              })}
+            <div className="space-y-1.5">
+              <label htmlFor="wallOwner" className="block text-sm font-semibold text-[#1C1917]">
+                Created By (Optional)
+              </label>
+              <input
+                id="wallOwner"
+                type="text"
+                maxLength={80}
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="e.g. Youth Fellowship"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+              />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="wallRecipient" className="block text-sm font-semibold text-[#1C1917]">
-              Wishes For (Name or Family)
-            </label>
-            <input
-              id="wallRecipient"
-              type="text"
-              maxLength={80}
-              value={recipientName}
-              onChange={(e) => setRecipientName(e.target.value)}
-              placeholder="e.g. Samuel & Grace"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+            <UnifiedPhotoUpload
+              label="Add Photo (Optional)"
+              value={photoDataUrl}
+              sizeKb={photoKb}
+              onChange={(url, kb) => {
+                setPhotoDataUrl(url);
+                setPhotoKb(kb);
+              }}
+              onError={(msg) => showToast('error', msg)}
             />
-          </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="wallOwner" className="block text-sm font-semibold text-[#1C1917]">
-              Created By (Optional)
-            </label>
-            <input
-              id="wallOwner"
-              type="text"
-              maxLength={80}
-              value={ownerName}
-              onChange={(e) => setOwnerName(e.target.value)}
-              placeholder="e.g. Youth Fellowship"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
-            />
-          </div>
+            <button
+              type="submit"
+              disabled={creating}
+              className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              {creating ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
+              <span>{creating ? 'Creating Wall...' : 'Create Live Wishes Wall'}</span>
+            </button>
+          </form>
+        )}
 
-          <UnifiedPhotoUpload
-            label="Add Photo (Optional)"
-            value={photoDataUrl}
-            sizeKb={photoKb}
-            onChange={(url, kb) => {
-              setPhotoDataUrl(url);
-              setPhotoKb(kb);
-            }}
-            onError={(msg) => showToast('error', msg)}
-          />
-
-          <button
-            type="submit"
-            disabled={creating}
-            className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            {creating ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
-            <span>{creating ? 'Creating Wall...' : 'Create Live Wishes Wall'}</span>
-          </button>
-        </form>
-
-        {/* Active Live Wishes Walls Feed */}
+        {/* Active Live Wishes Walls Feed (NOW AT TOP) */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-[#1C1917]">Active Live Wishes Walls</h2>
@@ -634,7 +653,7 @@ export function LiveWishesPage() {
             </div>
           ) : filteredWalls.length === 0 ? (
             <div className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 text-center text-sm text-[#78716C]">
-              No active walls in this filter yet. Create one above!
+              No active walls in this filter yet. Tap &ldquo;+ Create Live Wishes Wall&rdquo; above!
             </div>
           ) : (
             <div className="space-y-3">

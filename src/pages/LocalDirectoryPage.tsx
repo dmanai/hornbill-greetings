@@ -581,18 +581,139 @@ export function LocalDirectoryPage() {
           </section>
         )}
 
-        {/* Always-Visible Primary Green "+ List Your Business Free" CTA */}
+        {/* Hide/Show Inline "+ List Your Business Free" Toggle */}
         <button
           type="button"
           onClick={() => {
-            setSubmittedBiz(null);
-            setShowForm(true);
+            if (showForm) {
+              setShowForm(false);
+            } else {
+              setSubmittedBiz(null);
+              setShowForm(true);
+            }
           }}
-          className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+          className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            showForm
+              ? 'bg-[#EFE9DF] hover:bg-[#E5DCCD] border border-[#E8E2D9] text-[#1C1917]'
+              : 'bg-[#15803D] hover:bg-[#166534] text-white'
+          }`}
         >
-          <Plus className="w-4 h-4" />
-          <span>List Your Business Free</span>
+          {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <span>{showForm ? 'Hide Form' : '+ List Your Business Free'}</span>
         </button>
+
+        {/* Collapsible Inline Free Listing Form */}
+        {showForm && (
+          <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 space-y-4 shadow-xs">
+            <h2 className="text-base font-bold text-[#1C1917]">List Your Business Free</h2>
+
+            {submittedBiz ? (
+              <div className="py-2 text-center space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-[#15803D] mx-auto" />
+                <p className="text-sm font-bold text-[#1C1917]">
+                  {submittedBiz.name} submitted!
+                </p>
+                <p className="text-xs text-[#57534E]">
+                  Tap below to verify on WhatsApp so your listing goes live quickly.
+                </p>
+                <a
+                  href={`https://wa.me/919862009008?text=${encodeURIComponent(
+                    `Hi, please verify my free listing on Hornbill AI Studio:\nBusiness: ${submittedBiz.name}\nCity: ${submittedBiz.city}\nCategory: ${submittedBiz.category}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] text-white text-sm font-bold inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Tap to Verify on WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmittedBiz(null);
+                    setShowForm(false);
+                  }}
+                  className="min-h-[48px] text-sm font-semibold text-[#57534E] underline"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitListing} className="space-y-3">
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={bizName}
+                  onChange={(e) => setBizName(e.target.value)}
+                  placeholder="Business Name"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={bizCity}
+                    onChange={(e) => setBizCity(e.target.value as BusinessCity)}
+                    className="min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={bizCategory}
+                    onChange={(e) => setBizCategory(e.target.value as BusinessCategory)}
+                    className="min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+                  >
+                    {BUSINESS_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <textarea
+                    rows={2}
+                    maxLength={140}
+                    value={bizDesc}
+                    onChange={(e) => setBizDesc(e.target.value)}
+                    placeholder="1-line description of what you sell..."
+                    className="w-full p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+                  />
+                  <div className="text-right text-[11px] text-[#78716C]">{bizDesc.length}/140</div>
+                </div>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={bizPhone}
+                  onChange={(e) => setBizPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="10-digit WhatsApp number (button only)"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
+                />
+                <UnifiedPhotoUpload
+                  value={bizPhoto}
+                  sizeKb={bizPhotoKb}
+                  label="Business Photo (Optional)"
+                  onChange={(url, kb) => {
+                    setBizPhoto(url);
+                    setBizPhotoKb(kb);
+                  }}
+                  onError={(msg) => showToast('error', msg)}
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  <span>{submitting ? 'Submitting...' : 'Submit Free Listing'}</span>
+                </button>
+              </form>
+            )}
+          </section>
+        )}
 
         {/* City Filter Pills */}
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
@@ -866,128 +987,6 @@ export function LocalDirectoryPage() {
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* List Your Business Free Modal */}
-      {showForm && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-5 space-y-4 shadow-xl max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#1C1917]">List Your Business Free</h2>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                aria-label="Close"
-                className="min-h-[48px] min-w-[48px] rounded-xl bg-[#FAF7F2] text-[#57534E] inline-flex items-center justify-center"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {submittedBiz ? (
-              <div className="py-3 text-center space-y-3">
-                <CheckCircle2 className="w-10 h-10 text-[#15803D] mx-auto" />
-                <p className="text-sm font-bold text-[#1C1917]">
-                  {submittedBiz.name} submitted!
-                </p>
-                <p className="text-xs text-[#57534E]">
-                  Tap below to verify on WhatsApp so your listing goes live quickly.
-                </p>
-                <a
-                  href={`https://wa.me/919862009008?text=${encodeURIComponent(
-                    `Hi, please verify my free listing on Hornbill AI Studio:\nBusiness: ${submittedBiz.name}\nCity: ${submittedBiz.city}\nCategory: ${submittedBiz.category}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] text-white text-sm font-bold inline-flex items-center justify-center gap-2"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Tap to Verify on WhatsApp</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className="min-h-[48px] text-sm font-semibold text-[#57534E] underline"
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitListing} className="space-y-3">
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={bizName}
-                  onChange={(e) => setBizName(e.target.value)}
-                  placeholder="Business Name"
-                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <select
-                    value={bizCity}
-                    onChange={(e) => setBizCity(e.target.value as BusinessCity)}
-                    className="min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
-                  >
-                    {CITIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={bizCategory}
-                    onChange={(e) => setBizCategory(e.target.value as BusinessCategory)}
-                    className="min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
-                  >
-                    {BUSINESS_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <textarea
-                    rows={2}
-                    maxLength={140}
-                    value={bizDesc}
-                    onChange={(e) => setBizDesc(e.target.value)}
-                    placeholder="1-line description of what you sell..."
-                    className="w-full p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
-                  />
-                  <div className="text-right text-[11px] text-[#78716C]">{bizDesc.length}/140</div>
-                </div>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  value={bizPhone}
-                  onChange={(e) => setBizPhone(e.target.value.replace(/\D/g, ''))}
-                  placeholder="10-digit WhatsApp number (button only)"
-                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917]"
-                />
-                <UnifiedPhotoUpload
-                  value={bizPhoto}
-                  sizeKb={bizPhotoKb}
-                  label="Business Photo (Optional)"
-                  onChange={(url, kb) => {
-                    setBizPhoto(url);
-                    setBizPhotoKb(kb);
-                  }}
-                  onError={(msg) => showToast('error', msg)}
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[48px] rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  <span>{submitting ? 'Submitting...' : 'Submit Free Listing'}</span>
-                </button>
-              </form>
             )}
           </div>
         </div>
