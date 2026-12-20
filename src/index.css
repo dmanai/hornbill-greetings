@@ -107,3 +107,12 @@
 .animate-float-up {
   animation: floatUpFade 1.85s ease-out forwards;
 }
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

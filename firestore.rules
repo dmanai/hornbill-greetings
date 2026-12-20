@@ -59,8 +59,8 @@ service cloud.firestore {
     }
 
     match /xmas_spaces/{spaceId} {
-      allow get: if true;
-      allow list, update, delete: if false;
+      allow get, list: if true;
+      allow update, delete: if false;
 
       allow create: if request.resource.data.keys().hasAll([
           'mode',
@@ -73,6 +73,8 @@ service cloud.firestore {
           'ownerName',
           'recipientName',
           'giftMessage',
+          'prayerPoints',
+          'durationHours',
           'occasion',
           'photoDataUrl',
           'createdAt',
@@ -99,6 +101,22 @@ service cloud.firestore {
             request.resource.data.giftMessage is string &&
             request.resource.data.giftMessage.size() >= 1 &&
             request.resource.data.giftMessage.size() <= 240
+          )
+        )
+        && (
+          !('prayerPoints' in request.resource.data) ||
+          (
+            request.resource.data.prayerPoints is string &&
+            request.resource.data.prayerPoints.size() >= 1 &&
+            request.resource.data.prayerPoints.size() <= 600
+          )
+        )
+        && (
+          !('durationHours' in request.resource.data) ||
+          (
+            request.resource.data.durationHours is number &&
+            request.resource.data.durationHours >= 1 &&
+            request.resource.data.durationHours <= 168
           )
         )
         && request.resource.data.createdAt is timestamp
@@ -199,6 +217,8 @@ service cloud.firestore {
           'category',
           'description',
           'whatsapp',
+          'photoDataUrl',
+          'featured',
           'status',
           'createdAt'
         ])
@@ -206,17 +226,43 @@ service cloud.firestore {
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 80
         && request.resource.data.city in ['Chümoukedima', 'Dimapur', 'Kohima', 'Other']
-        && request.resource.data.category in ['Homestay', 'Restaurant', 'Bakery/Cakes', 'Shop', 'Services', 'Events', 'Other']
+        && request.resource.data.category in [
+          'Catering & Food',
+          'Bakery & Cakes',
+          'Bakery/Cakes',
+          'Homestay',
+          'Events & Decor',
+          'Events',
+          'Photography',
+          'Gifts & Flowers',
+          'Fashion & Tailoring',
+          'Restaurant',
+          'Shop',
+          'Services',
+          'Other'
+        ]
         && request.resource.data.description is string
         && request.resource.data.description.size() >= 2
         && request.resource.data.description.size() <= 140
         && request.resource.data.whatsapp is string
         && request.resource.data.whatsapp.size() == 10
         && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt is timestamp;
+        && request.resource.data.createdAt is timestamp
+        && (
+          !('photoDataUrl' in request.resource.data) ||
+          request.resource.data.photoDataUrl == null ||
+          (
+            request.resource.data.photoDataUrl is string &&
+            request.resource.data.photoDataUrl.size() < 220000
+          )
+        );
 
       allow update: if request.resource.data.adminPin == '190477'
-        && request.resource.data.status in ['approved', 'pending'];
+        && request.resource.data.status in ['approved', 'pending', 'rejected']
+        && (
+          !('featured' in request.resource.data) ||
+          request.resource.data.featured is bool
+        );
 
       allow delete: if true;
     }

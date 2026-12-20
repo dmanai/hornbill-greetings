@@ -1,187 +1,309 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ImagePlus, Loader2, MessageCircle, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Loader2,
+  MessageCircle,
+  Sparkles,
+} from 'lucide-react';
 import { AppTopBar } from '../components/AppTopBar';
 import { GreetingCardPreview } from '../components/GreetingCardPreview';
 import { SkyBillboardSlot } from '../components/SkyBillboardSlot';
 import { Toast, type ToastState } from '../components/Toast';
 import { TrustNoteFooter } from '../components/TrustNoteFooter';
+import { UnifiedPhotoUpload } from '../components/UnifiedPhotoUpload';
 import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
-import { THEME_ORDER, THEMES } from '../config/themes';
+import { THEMES } from '../config/themes';
+import { findUpcomingFestivalAlert } from '../data/nagalandCalendar2027';
 import { createGreeting, generateShortId, isFirebaseConfigured } from '../lib/firebase';
-import { compressGreetingImage } from '../lib/imageCompression';
 import type { GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
 
-type QuickCardType = 'goodmorning' | 'birthday' | 'wedding' | 'thankyou' | 'festival';
+type OccasionKey =
+  | 'goodmorning'
+  | 'birthday'
+  | 'wedding'
+  | 'thankyou'
+  | 'festival'
+  | 'anniversary'
+  | 'churchprayer'
+  | 'rip';
 
-const CORE_CARD_TYPES: Array<{
-  id: QuickCardType;
+const OCCASION_OPTIONS: Array<{
+  id: OccasionKey;
   label: string;
   themeId: ThemeId;
-  defaultTitle: string;
-  defaultMessage: string;
+  title: string;
+  message: string;
 }> = [
   {
     id: 'goodmorning',
     label: 'Good Morning',
     themeId: 'newyear',
-    defaultTitle: 'Good Morning & Blessing',
-    defaultMessage:
-      'Good morning! May God bless your day with peace, good health, and grace in every step.',
+    title: 'Good Morning & Blessing',
+    message: 'Good morning! May peace, strength, and grace brighten your day.',
   },
   {
     id: 'birthday',
     label: 'Birthday',
     themeId: 'birthday',
-    defaultTitle: 'Happy Birthday',
-    defaultMessage:
-      'Celebrating you today! Wishing you a year filled with joy, good health, and warm memories.',
+    title: 'Happy Birthday',
+    message: 'Celebrating you today! Wishing you joy, good health, and blessings.',
   },
   {
     id: 'wedding',
     label: 'Wedding',
     themeId: 'anniversary',
-    defaultTitle: 'Happy Wedding',
-    defaultMessage:
-      'Wishing you both a lifetime of love, unity, peace, and God’s abundant blessings together.',
+    title: 'Happy Wedding',
+    message: 'Wishing you both a lifetime of love, unity, and God’s blessings.',
   },
   {
     id: 'thankyou',
     label: 'Thank You',
     themeId: 'newyear',
-    defaultTitle: 'Thank You',
-    defaultMessage:
-      'Thank you so much for your kindness and support. Truly grateful and blessed to have you.',
+    title: 'Thank You',
+    message: 'Thank you so much for your kindness and support. Truly grateful.',
   },
   {
     id: 'festival',
     label: 'Festival',
     themeId: 'christmas',
-    defaultTitle: 'Warm Festival Wishes',
-    defaultMessage:
-      'Wishing you and your family peace, joy, and wonderful moments this festive season.',
+    title: 'Warm Festival Wishes',
+    message: 'Wishing you and your family joy, peace, and warm festive moments.',
+  },
+  {
+    id: 'anniversary',
+    label: 'Anniversary',
+    themeId: 'anniversary',
+    title: 'Happy Anniversary',
+    message: 'Wishing you continued love, grace, and cherished years together.',
+  },
+  {
+    id: 'churchprayer',
+    label: 'Church Prayer',
+    themeId: 'christmas',
+    title: 'Praying for You',
+    message: 'Holding you in prayer today. May the Lord grant peace and healing.',
+  },
+  {
+    id: 'rip',
+    label: 'RIP',
+    themeId: 'rip',
+    title: 'In Loving Memory',
+    message: 'With deepest sympathy and prayers. May cherished memories bring peace.',
   },
 ];
 
-const MORNING_PRESETS: Array<{ label: string; text: string }> = [
+const THEME_GRID: Array<{
+  id: string;
+  label: string;
+  themeId: ThemeId;
+  swatch: string;
+}> = [
+  { id: 'christmas', label: 'Christmas', themeId: 'christmas', swatch: '#15803D' },
+  { id: 'newyear', label: 'New Year', themeId: 'newyear', swatch: '#D97706' },
+  { id: 'birthday', label: 'Birthday', themeId: 'birthday', swatch: '#C2410C' },
+  { id: 'anniversary', label: 'Anniversary', themeId: 'anniversary', swatch: '#881337' },
+  { id: 'festival', label: 'Festival', themeId: 'christmas', swatch: '#B8860B' },
+  { id: 'rip', label: 'RIP', themeId: 'rip', swatch: '#78716C' },
+];
+
+const TONE_PRESETS: Array<{ label: string; text: string }> = [
   {
-    label: 'Warm English',
-    text: 'Good morning! Wishing you a calm, bright day full of peace, strength, and good news.',
+    label: 'Short',
+    text: 'Wishing you peace, joy, and warm blessings today!',
+  },
+  {
+    label: 'Warm',
+    text: 'Sending heartfelt wishes for good health, happiness, and bright days ahead.',
   },
   {
     label: 'Naga English',
-    text: 'Good morning! Have a blessed day ahead. Take care and stay happy always.',
+    text: 'Have a blessed day ahead! Take care and stay happy always.',
   },
   {
     label: 'Bible Verse',
-    text: '“This is the day the Lord has made; let us rejoice and be glad in it.” — Psalm 118:24',
+    text: '“The Lord bless you and keep you; make His face shine on you.” — Num 6:24',
   },
 ];
 
+const STEPS = ['Occasion', 'Theme', 'Photo', 'Message', 'Preview', 'Share'];
+const MAX_MSG_CHARS = 120;
+
 export function CreatorStudio() {
   const [searchParams] = useSearchParams();
-  const [cardType, setCardType] = useState<QuickCardType>('goodmorning');
-  const [mode, setMode] = useState<StudioMode>('quick');
+  const [occasion, setOccasion] = useState<OccasionKey>('goodmorning');
+  const [themeKey, setThemeKey] = useState<string>('newyear');
   const [themeId, setThemeId] = useState<ThemeId>('newyear');
+  const [mode, setMode] = useState<StudioMode>('quick');
+
   const [recipientName, setRecipientName] = useState('');
-  const [recipientPhone, setRecipientPhone] = useState('');
-  const [title, setTitle] = useState(CORE_CARD_TYPES[0].defaultTitle);
-  const [message, setMessage] = useState(CORE_CARD_TYPES[0].defaultMessage);
+  const [title, setTitle] = useState(OCCASION_OPTIONS[0].title);
+  const [message, setMessage] = useState(OCCASION_OPTIONS[0].message);
   const [senderName, setSenderName] = useState('');
-  const [titleEdited, setTitleEdited] = useState(false);
-  const [messageEdited, setMessageEdited] = useState(false);
-
-  // Pre-fill Festival card when navigated from the 2027 Calendar tab
-  useEffect(() => {
-    const qType = searchParams.get('type');
-    const qTitle = searchParams.get('title');
-    const qDate = searchParams.get('date');
-    if (qType === 'festival' && qTitle) {
-      setCardType('festival');
-      setThemeId('christmas');
-      setTitle(qTitle);
-      setMessage(
-        qDate
-          ? `Wishing you and your loved ones warm blessings and joy on ${qTitle} (${qDate}).`
-          : `Wishing you and your loved ones warm blessings and joy on ${qTitle}.`
-      );
-      setTitleEdited(true);
-      setMessageEdited(true);
-    }
-  }, [searchParams]);
-
-  const handleCoreTypeSelect = (item: (typeof CORE_CARD_TYPES)[number]) => {
-    setCardType(item.id);
-    setThemeId(item.themeId);
-    setTitle(item.defaultTitle);
-    setMessage(item.defaultMessage);
-    setTitleEdited(false);
-    setMessageEdited(false);
-  };
+  const [recipientPhone, setRecipientPhone] = useState('');
 
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
   const [compressedKb, setCompressedKb] = useState<number | null>(null);
-  const [compressing, setCompressing] = useState(false);
+  const [previewExpanded, setPreviewExpanded] = useState(true);
+  const [currentStep, setCurrentStep] = useState(1);
 
   const [submitting, setSubmitting] = useState(false);
   const [createdGreeting, setCreatedGreeting] = useState<GreetingDocument | null>(null);
   const [isLocalPreviewShare, setIsLocalPreviewShare] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const upcomingFestival = findUpcomingFestivalAlert();
   const activeTheme = THEMES[themeId];
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ id: Date.now(), type, message: msg });
   };
 
-  const handleThemeSelect = (nextThemeId: ThemeId) => {
-    setThemeId(nextThemeId);
-    const nextTheme = THEMES[nextThemeId];
-    if (!titleEdited) {
-      setTitle(nextTheme.defaultTitle);
-    }
-    if (!messageEdited) {
-      setMessage(nextTheme.defaultMessage);
-    }
-  };
+  // Pre-fill from Calendar tab or Unified Search
+  useEffect(() => {
+    const qType = searchParams.get('type') as OccasionKey | null;
+    const qTitle = searchParams.get('title');
+    const qDate = searchParams.get('date');
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      showToast('error', 'Please select a valid image file (JPG, PNG, or WebP).');
+    if (qType === 'festival' && qTitle) {
+      setOccasion('festival');
+      setThemeKey('festival');
+      setThemeId('christmas');
+      setTitle(qTitle);
+      setMessage(
+        qDate
+          ? `Warm wishes and blessings on ${qTitle} (${qDate})!`.slice(0, MAX_MSG_CHARS)
+          : `Warm wishes and blessings on ${qTitle}!`.slice(0, MAX_MSG_CHARS)
+      );
+      setCurrentStep(4);
       return;
     }
 
-    setCompressing(true);
-    try {
-      const result = await compressGreetingImage(file, mode);
-      setImageDataUrl(result.dataUrl);
-      setCompressedKb(result.sizeKb);
-      showToast('success', `Photo compressed to ${result.sizeKb} KB and ready.`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to compress image.';
-      showToast('error', msg);
-    } finally {
-      setCompressing(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+    if (qType) {
+      const match = OCCASION_OPTIONS.find((o) => o.id === qType);
+      if (match) {
+        setOccasion(match.id);
+        setThemeId(match.themeId);
+        setThemeKey(match.themeId);
+        setTitle(match.title);
+        setMessage(match.message.slice(0, MAX_MSG_CHARS));
+        setCurrentStep(2);
       }
     }
+  }, [searchParams]);
+
+  const handleOccasionSelect = (opt: (typeof OCCASION_OPTIONS)[number]) => {
+    setOccasion(opt.id);
+    setThemeId(opt.themeId);
+    setThemeKey(opt.id === 'festival' ? 'festival' : opt.themeId);
+    setTitle(opt.title);
+    setMessage(opt.message.slice(0, MAX_MSG_CHARS));
+    setCurrentStep(2);
   };
 
-  const handleRemovePhoto = () => {
-    setImageDataUrl(undefined);
-    setCompressedKb(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+  const handleThemeSelect = (item: (typeof THEME_GRID)[number]) => {
+    setThemeKey(item.id);
+    setThemeId(item.themeId);
+    const theme = THEMES[item.themeId];
+    setTitle(item.id === 'festival' ? 'Warm Festival Wishes' : theme.defaultTitle);
+    setMessage(theme.defaultMessage.slice(0, MAX_MSG_CHARS));
+    setCurrentStep(3);
+  };
+
+  const handleAutoFillFestival = () => {
+    if (!upcomingFestival) return;
+    setOccasion('festival');
+    setThemeKey('festival');
+    setThemeId('christmas');
+    setTitle(upcomingFestival.title);
+    setMessage(
+      `Warm wishes and blessings this ${upcomingFestival.title}!`.slice(0, MAX_MSG_CHARS)
+    );
+    setCurrentStep(4);
+    showToast('success', `Auto-filled greeting for ${upcomingFestival.title}.`);
+  };
+
+  const handleDownloadCard = () => {
+    const canvas = document.createElement('canvas');
+    const w = 1080;
+    const h = 1520;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = activeTheme.cardBg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = activeTheme.cardBorder;
+    ctx.lineWidth = 22;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+
+    ctx.strokeStyle = `${activeTheme.secondaryColor}88`;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(64, 64, w - 128, h - 128);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = activeTheme.primaryColor;
+    ctx.font = '700 32px sans-serif';
+    ctx.fillText(
+      activeTheme.isMemorial
+        ? `IN LOVING MEMORY OF ${(recipientName.trim() || 'Beloved Soul').toUpperCase()}`
+        : `FOR ${(recipientName.trim() || 'Dear Friend').toUpperCase()}`,
+      w / 2,
+      360
+    );
+
+    ctx.fillStyle = '#1C1917';
+    ctx.font = '800 76px Georgia, serif';
+    ctx.fillText(title.trim() || activeTheme.defaultTitle, w / 2, 520);
+
+    // Wrap message
+    const msg = (message.trim() || activeTheme.defaultMessage).slice(0, 140);
+    ctx.fillStyle = '#2C221E';
+    ctx.font = '500 44px sans-serif';
+    const words = msg.split(' ');
+    const lines: string[] = [];
+    let cur = '';
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word;
+      if (ctx.measureText(test).width > w - 240 && cur) {
+        lines.push(cur);
+        cur = word;
+      } else {
+        cur = test;
+      }
     }
+    if (cur) lines.push(cur);
+
+    let y = 720;
+    for (const line of lines) {
+      ctx.fillText(line, w / 2, y);
+      y += 68;
+    }
+
+    ctx.fillStyle = '#786B63';
+    ctx.font = '600 30px sans-serif';
+    ctx.fillText(activeTheme.senderPrefix, w / 2, 1180);
+    ctx.fillStyle = '#1C1917';
+    ctx.font = '800 46px sans-serif';
+    ctx.fillText(senderName.trim() || 'Our Family', w / 2, 1245);
+
+    ctx.fillStyle = '#78716C';
+    ctx.font = '500 24px sans-serif';
+    ctx.fillText('Free on Hornbill AI Studio • sky.hornbillaistudio.in', w / 2, 1400);
+
+    const link = document.createElement('a');
+    link.download = `${(title.trim() || 'greeting').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast('success', 'Card downloaded as PNG.');
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setCurrentStep(6);
 
     const finalRecipient =
       recipientName.trim() || (activeTheme.isMemorial ? 'Beloved Soul' : 'Dear Friend');
@@ -189,7 +311,6 @@ export function CreatorStudio() {
     const finalMessage = message.trim() || activeTheme.defaultMessage;
     const finalSender = senderName.trim() || 'Our Family';
 
-    // Local preview fallback when Firebase .env is not yet configured
     if (!isFirebaseConfigured) {
       const nowMs = Date.now();
       setIsLocalPreviewShare(true);
@@ -203,7 +324,7 @@ export function CreatorStudio() {
         senderName: finalSender,
         imageDataUrl,
         createdAtMs: nowMs,
-        expiresAtMs: nowMs + 15 * 24 * 60 * 60 * 1000,
+        expiresAtMs: nowMs + 72 * 60 * 60 * 1000,
       });
       return;
     }
@@ -222,119 +343,166 @@ export function CreatorStudio() {
       setIsLocalPreviewShare(false);
       setCreatedGreeting(doc);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Could not save your greeting. Please try again.';
-      showToast('error', msg);
+      showToast('error', err instanceof Error ? err.message : 'Could not save your greeting.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] pb-28">
+    <div className="min-h-dvh bg-[#FAF7F2] text-[#1C1917] overflow-x-hidden">
+      <AppTopBar />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      {/* Slim Pinned 4-Tab Header */}
-      <AppTopBar />
-
-      <main className="w-full max-w-md mx-auto px-4 pt-3 space-y-4">
-        {/* 5 Core Card Type Pills */}
-        <section aria-label="Card Type" className="space-y-2">
-          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-            {CORE_CARD_TYPES.map((item) => {
-              const active = cardType === item.id;
+      <main className="w-full max-w-md mx-auto px-4 pt-3 pb-8 space-y-4">
+        {/* Compact Step Progress Bar (1..6) */}
+        <section aria-label="Creation Progress" className="space-y-1.5">
+          <div className="grid grid-cols-6 gap-1">
+            {STEPS.map((label, idx) => {
+              const num = idx + 1;
+              const active = num <= currentStep;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleCoreTypeSelect(item)}
-                  className={`shrink-0 min-h-[38px] px-3 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-[#B8860B] text-white border-[#B8860B]'
-                      : 'bg-[#FFFFFF] text-[#1F2421] border-[#E8E2D9] hover:bg-[#F3ECE1]'
-                  }`}
-                >
-                  {item.label}
-                </button>
+                <div key={label} className="space-y-1">
+                  <div
+                    className={`h-1.5 rounded-full transition-colors ${
+                      active ? 'bg-[#15803D]' : 'bg-[#E8E2D9]'
+                    }`}
+                  />
+                  <p
+                    className={`text-[10px] text-center truncate ${
+                      num === currentStep ? 'font-bold text-[#15803D]' : 'text-[#78716C]'
+                    }`}
+                  >
+                    {num} {label}
+                  </p>
+                </div>
               );
             })}
           </div>
+        </section>
 
-          {cardType === 'goodmorning' && (
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
-              {MORNING_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setMessage(preset.text);
-                    setMessageEdited(true);
-                  }}
-                  className="shrink-0 px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E8E2D9] text-[11px] font-medium text-[#57534E] hover:border-[#B8860B] hover:text-[#1F2421] transition-colors"
-                >
-                  + {preset.label}
-                </button>
-              ))}
+        {/* Smart Festival Alert Banner (Linked to 2027 Nagaland Calendar) */}
+        {upcomingFestival && (
+          <section className="rounded-2xl bg-[#FEF3C7]/75 border border-[#D4AF37]/60 p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-[#B8860B] shrink-0 mt-0.5" />
+              <p className="text-sm font-semibold text-[#1C1917] leading-snug">
+                {upcomingFestival.greetPrompt ||
+                  `${upcomingFestival.displayDate}: ${upcomingFestival.title}`}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={handleAutoFillFestival}
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold transition-colors"
+            >
+              Auto-Fill Greeting
+            </button>
+          </section>
+        )}
+
+        {/* Sticky / Collapsible Live Preview */}
+        <section
+          aria-label="Live Greeting Card Preview"
+          className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-3.5 space-y-2.5"
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewExpanded((v) => !v)}
+            className="w-full flex items-center justify-between text-sm font-bold text-[#1C1917]"
+          >
+            <span>5. Live Preview</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D]">
+              {previewExpanded ? 'Hide' : 'Show'}
+              {previewExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
+          </button>
+
+          {previewExpanded && (
+            <GreetingCardPreview
+              mode={mode}
+              themeId={themeId}
+              recipientName={recipientName}
+              title={title}
+              message={message}
+              senderName={senderName}
+              imageDataUrl={imageDataUrl}
+              showBadges={false}
+            />
           )}
         </section>
 
-        {/* TOP SECTION: Live Preview Card */}
-        <section aria-label="Live Greeting Card Preview">
-          <GreetingCardPreview
-            mode={mode}
-            themeId={themeId}
-            recipientName={recipientName}
-            title={title}
-            message={message}
-            senderName={senderName}
-            imageDataUrl={imageDataUrl}
-            showBadges
-            onUploadClick={
-              mode === 'card916' ? () => fileInputRef.current?.click() : undefined
-            }
-          />
-        </section>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {/* 1. Occasion Box Grid (2 cols mobile, 3 cols desktop) */}
+          <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 space-y-3">
+            <h2 className="text-sm font-bold text-[#1C1917]">1. Choose Occasion</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {OCCASION_OPTIONS.map((opt) => {
+                const active = occasion === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleOccasionSelect(opt)}
+                    className={`min-h-[48px] px-2.5 rounded-xl border text-sm font-semibold text-center leading-tight transition-colors ${
+                      active
+                        ? 'bg-[#15803D] text-white border-[#15803D]'
+                        : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9] hover:bg-[#EFE9DF]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-        {/* BOTTOM SECTION: All Edits Stacked Below */}
-        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-            id="greeting-photo-upload"
-          />
+          {/* 2. Theme 3-Box-Per-Row Grid */}
+          <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 space-y-3">
+            <h2 className="text-sm font-bold text-[#1C1917]">2. Choose Theme</h2>
+            <div className="grid grid-cols-3 gap-2.5">
+              {THEME_GRID.map((item) => {
+                const active = themeKey === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleThemeSelect(item)}
+                    className={`min-h-[56px] p-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                      active
+                        ? 'border-[#15803D] bg-[#ECFDF5] ring-1 ring-[#15803D]'
+                        : 'border-[#E8E2D9] bg-[#FAF7F2] hover:bg-[#F3ECE1]'
+                    }`}
+                  >
+                    <span
+                      className="w-6 h-6 rounded-full border border-white shadow-xs"
+                      style={{ backgroundColor: item.swatch }}
+                    />
+                    <span className="text-xs font-semibold text-[#1C1917]">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* 1. Mode Switcher */}
-          <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
-            <h2 className="text-base font-bold text-[#1C1917]">1. Choose Card Style</h2>
-            <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Card Mode">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                role="tab"
-                aria-selected={mode === 'quick'}
                 onClick={() => setMode('quick')}
-                className={`min-h-[48px] px-3 py-2 rounded-xl text-base font-semibold border transition-colors ${
+                className={`min-h-[48px] rounded-xl border text-xs font-semibold ${
                   mode === 'quick'
-                    ? 'bg-[#B45309] text-[#FAF7F2] border-[#B45309]'
-                    : 'bg-[#F3ECE1] text-[#2C221E] border-[#D6CFC4] hover:bg-[#EFE9DF]'
+                    ? 'bg-[#15803D] text-white border-[#15803D]'
+                    : 'bg-[#EFE9DF] text-[#1C1917] border-[#E8E2D9]'
                 }`}
               >
                 Quick Card Maker
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={mode === 'card916'}
                 onClick={() => setMode('card916')}
-                className={`min-h-[48px] px-3 py-2 rounded-xl text-base font-semibold border transition-colors ${
+                className={`min-h-[48px] rounded-xl border text-xs font-semibold ${
                   mode === 'card916'
-                    ? 'bg-[#B45309] text-[#FAF7F2] border-[#B45309]'
-                    : 'bg-[#F3ECE1] text-[#2C221E] border-[#D6CFC4] hover:bg-[#EFE9DF]'
+                    ? 'bg-[#15803D] text-white border-[#15803D]'
+                    : 'bg-[#EFE9DF] text-[#1C1917] border-[#E8E2D9]'
                 }`}
               >
                 Upload 9:16 Card
@@ -342,211 +510,79 @@ export function CreatorStudio() {
             </div>
           </section>
 
-          {/* Prominent 9:16 Upload Box immediately below Mode Switcher when Upload 9:16 Card is selected */}
-          {mode === 'card916' && (
-            <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border-2 border-[#B45309]/40 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#1C1917]">
-                  Upload 9:16 Card Image
-                </h2>
-                <span className="text-sm font-medium text-[#57534E]">Max 150 KB</span>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <label
-                  htmlFor="greeting-photo-upload"
-                  className="flex-1 min-w-[200px] min-h-[48px] px-4 py-2 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-[#FAF7F2] font-semibold text-base flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                >
-                  {compressing ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Compressing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ImagePlus className="w-5 h-5" />
-                      <span>{imageDataUrl ? 'Change Image' : 'Choose 9:16 Card Image'}</span>
-                    </>
-                  )}
-                </label>
-
-                {imageDataUrl && (
-                  <button
-                    type="button"
-                    onClick={handleRemovePhoto}
-                    className="min-h-[48px] px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#991B1B] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>Remove</span>
-                  </button>
-                )}
-              </div>
-
-              {compressedKb !== null && (
-                <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#ECFDF5] border border-[#15803D]/30 text-sm font-semibold text-[#15803D]">
-                  Image ready ({compressedKb} KB)
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 2. 5 Dedicated Themes (Always visible) */}
-          <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
-            <h2 className="text-base font-bold text-[#1C1917]">2. Select Theme</h2>
-            <div className="flex flex-wrap gap-2">
-              {THEME_ORDER.map((id) => {
-                const t = THEMES[id];
-                const isSelected = themeId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleThemeSelect(id)}
-                    aria-pressed={isSelected}
-                    className={`min-h-[48px] px-4 py-2 rounded-xl text-base font-semibold border transition-colors flex items-center gap-2 ${
-                      isSelected
-                        ? 'text-[#FAF7F2] shadow-xs'
-                        : 'bg-[#F3ECE1] text-[#2C221E] border-[#D6CFC4] hover:bg-[#EFE9DF]'
-                    }`}
-                    style={
-                      isSelected
-                        ? { backgroundColor: t.primaryColor, borderColor: t.primaryColor }
-                        : undefined
-                    }
-                  >
-                    <span
-                      className="w-3 h-3 rounded-full shrink-0 border border-white/50"
-                      style={{ backgroundColor: isSelected ? '#FAF7F2' : t.primaryColor }}
-                    />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* 3. Unified Photo Upload (Max 150 KB) */}
+          <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4">
+            <UnifiedPhotoUpload
+              label="3. Add Photo (Optional)"
+              value={imageDataUrl}
+              sizeKb={compressedKb}
+              onChange={(url, kb) => {
+                setImageDataUrl(url);
+                setCompressedKb(kb);
+                setCurrentStep(4);
+              }}
+              onError={(msg) => showToast('error', msg)}
+            />
           </section>
 
-          {/* 3. Client-Side Image Upload & Compression (Quick Card Maker) */}
-          {mode === 'quick' && (
-            <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#1C1917]">
-                  3. Add Photo (Optional)
-                </h2>
-                <span className="text-sm font-medium text-[#57534E]">Max 150 KB</span>
-              </div>
+          {/* 4. Form Fields (Exact Order) */}
+          <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 space-y-4">
+            <h2 className="text-sm font-bold text-[#1C1917]">4. Names &amp; Personal Message</h2>
 
-              <div className="flex flex-wrap gap-2">
-                <label
-                  htmlFor="greeting-photo-upload"
-                  className="flex-1 min-w-[180px] min-h-[48px] px-4 py-2 rounded-xl bg-[#F3ECE1] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#1C1917] font-semibold text-base flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                >
-                  {compressing ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin text-[#B45309]" />
-                      <span>Compressing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ImagePlus className="w-5 h-5 text-[#B45309]" />
-                      <span>{imageDataUrl ? 'Change Image' : 'Choose Photo'}</span>
-                    </>
-                  )}
-                </label>
-
-                {imageDataUrl && (
-                  <button
-                    type="button"
-                    onClick={handleRemovePhoto}
-                    className="min-h-[48px] px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#D6CFC4] text-[#991B1B] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>Remove</span>
-                  </button>
-                )}
-              </div>
-
-              {compressedKb !== null && (
-                <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#ECFDF5] border border-[#15803D]/30 text-sm font-semibold text-[#15803D]">
-                  Image ready ({compressedKb} KB)
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 4. Greeting Inputs (All Optional) */}
-          <section className="w-full max-w-full overflow-hidden rounded-2xl bg-[#FAF6F0] border border-[#E6DFD3] p-4 space-y-4">
-            <h2 className="text-base font-bold text-[#1C1917]">
-              4. Personalize Greeting (Optional)
-            </h2>
-
+            {/* Field 1: Recipient Name */}
             <div className="space-y-1.5">
-              <label htmlFor="recipientName" className="block text-base font-semibold text-[#2C221E]">
-                {activeTheme.recipientFieldLabel}
+              <label htmlFor="recipientName" className="block text-sm font-semibold text-[#1C1917]">
+                Recipient Name
               </label>
               <input
                 id="recipientName"
                 type="text"
                 maxLength={80}
                 value={recipientName}
+                onFocus={() => setCurrentStep(4)}
                 onChange={(e) => setRecipientName(e.target.value)}
-                placeholder={activeTheme.recipientPlaceholder}
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#B45309]"
+                placeholder="e.g. Dear Friend"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="recipientPhone" className="block text-base font-semibold text-[#2C221E]">
-                Recipient WhatsApp Number
-              </label>
-              <input
-                id="recipientPhone"
-                type="tel"
-                inputMode="tel"
-                value={recipientPhone}
-                onChange={(e) => setRecipientPhone(e.target.value)}
-                placeholder="e.g. +91 98XXXXXXXX (Optional - leave blank to pick from WhatsApp)"
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#B45309]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="greetingTitle" className="block text-base font-semibold text-[#2C221E]">
-                Greeting Title
-              </label>
-              <input
-                id="greetingTitle"
-                type="text"
-                maxLength={80}
-                value={title}
-                onChange={(e) => {
-                  setTitleEdited(true);
-                  setTitle(e.target.value);
-                }}
-                placeholder={activeTheme.defaultTitle}
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#B45309]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="personalMessage" className="block text-base font-semibold text-[#2C221E]">
-                Personal Message / Caption
-              </label>
+            {/* Field 2: Personal Message / Caption + Counter + 4 Tone Buttons */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label htmlFor="personalMessage" className="text-sm font-semibold text-[#1C1917]">
+                  Personal Message / Caption
+                </label>
+                <span className="text-xs font-semibold text-[#78716C]">
+                  {message.length} / {MAX_MSG_CHARS}
+                </span>
+              </div>
               <textarea
                 id="personalMessage"
-                rows={4}
-                maxLength={400}
+                rows={3}
+                maxLength={MAX_MSG_CHARS}
                 value={message}
-                onChange={(e) => {
-                  setMessageEdited(true);
-                  setMessage(e.target.value);
-                }}
-                placeholder="Write a warm personal note..."
-                className="w-full min-h-[112px] px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#B45309]"
+                onFocus={() => setCurrentStep(4)}
+                onChange={(e) => setMessage(e.target.value.slice(0, MAX_MSG_CHARS))}
+                placeholder="Write a warm note..."
+                className="w-full p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {TONE_PRESETS.map((tone) => (
+                  <button
+                    key={tone.label}
+                    type="button"
+                    onClick={() => setMessage(tone.text.slice(0, MAX_MSG_CHARS))}
+                    className="min-h-[40px] px-2 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#E8E2D9] text-xs font-semibold text-[#1C1917]"
+                  >
+                    {tone.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
+            {/* Field 3: Sender Name */}
             <div className="space-y-1.5">
-              <label htmlFor="senderName" className="block text-base font-semibold text-[#2C221E]">
+              <label htmlFor="senderName" className="block text-sm font-semibold text-[#1C1917]">
                 Sender Name
               </label>
               <input
@@ -554,52 +590,66 @@ export function CreatorStudio() {
                 type="text"
                 maxLength={80}
                 value={senderName}
+                onFocus={() => setCurrentStep(4)}
                 onChange={(e) => setSenderName(e.target.value)}
                 placeholder="e.g. Our Family"
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#B45309]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
+            </div>
+
+            {/* Field 4: Recipient WhatsApp Number (Optional) */}
+            <div className="space-y-1.5">
+              <label htmlFor="recipientPhone" className="block text-sm font-semibold text-[#1C1917]">
+                Recipient WhatsApp Number (Optional)
+              </label>
+              <input
+                id="recipientPhone"
+                type="tel"
+                inputMode="numeric"
+                maxLength={15}
+                value={recipientPhone}
+                onChange={(e) => setRecipientPhone(e.target.value)}
+                placeholder="e.g. 9862009008"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+              />
+              <p className="text-xs text-[#78716C]">
+                Only for your own share tap, never posted publicly
+              </p>
             </div>
           </section>
 
-          {/* Sky Billboard Commercial Slot (below the card, never cluttering the card itself) */}
-          <SkyBillboardSlot compact />
-
-          {/* Clean Footer Attribution + Trust Note */}
-          <footer className="text-center space-y-1 pb-2">
-            <a
-              href="https://sky.hornbillaistudio.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center px-3 text-xs font-medium text-[#57534E] hover:text-[#B8860B]"
+          {/* 6. Download Card & Share on WhatsApp */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleDownloadCard}
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#E8E2D9] text-[#1C1917] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
             >
-              Free on Hornbill AI Studio • sky.hornbillaistudio.in
-            </a>
-            <TrustNoteFooter />
-          </footer>
-
-          {/* 5. Sticky Bottom Primary CTA */}
-          <div className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-xs border-t border-[#E6DFD3] px-4 py-3">
-            <div className="w-full max-w-md mx-auto">
-              <button
-                type="submit"
-                disabled={submitting || compressing}
-                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-[#FAF7F2] font-semibold text-base flex items-center justify-center gap-2 shadow-sm transition-colors"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Creating Link...</span>
-                  </>
-                ) : (
-                  <>
-                    <MessageCircle className="w-5 h-5" />
-                    <span>Create &amp; Share on WhatsApp</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+              <Download className="w-4 h-4" />
+              <span>Download Card</span>
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Creating Link...</span>
+                </>
+              ) : (
+                <>
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Share on WhatsApp</span>
+                </>
+              )}
+            </button>
+          </section>
         </form>
+
+        <SkyBillboardSlot />
+        <TrustNoteFooter />
       </main>
 
       {createdGreeting && (

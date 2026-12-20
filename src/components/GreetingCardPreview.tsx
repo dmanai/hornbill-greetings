@@ -129,7 +129,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
 
     return (
       <article
-        className="mx-auto flex w-full max-w-[360px] flex-col justify-between overflow-hidden rounded-3xl p-4 shadow-lg aspect-[9/16]"
+        className="mx-auto flex w-full max-w-[360px] flex-col justify-between rounded-3xl p-4 shadow-lg min-h-[540px]"
         style={{
           backgroundColor: theme.cardBg,
           border: `3px solid ${theme.cardBorder}`,
@@ -137,7 +137,7 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
       >
         {/* Inner Double-Border Frame */}
         <div
-          className="flex h-full w-full flex-col justify-between rounded-2xl px-5 py-6 text-center"
+          className="flex flex-1 w-full flex-col justify-between rounded-2xl px-5 py-6 pb-7 text-center"
           style={{
             border: `1.5px solid ${theme.secondaryColor}55`,
             background: `linear-gradient(180deg, ${theme.cardBg} 0%, #FAF6F0 100%)`,
@@ -194,15 +194,15 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
                 border: `1px solid ${theme.cardBorder}28`,
               }}
             >
-              <p className="text-base font-medium text-[#2C221E] leading-relaxed whitespace-pre-line break-words">
+              <p className="text-sm sm:text-base font-medium text-[#2C221E] leading-relaxed whitespace-pre-line break-words">
                 {displayMessage}
               </p>
             </div>
           </div>
 
-          {/* Bottom Signature */}
+          {/* Bottom Signature + Quiet Footer */}
           <div
-            className="pt-3 border-t space-y-1"
+            className="pt-4 mt-2 border-t space-y-1.5"
             style={{ borderColor: `${theme.cardBorder}30` }}
           >
             <p className="text-xs font-semibold text-[#786B63]">
@@ -211,6 +211,9 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
             <p className="text-base font-extrabold text-[#1C1917] break-words">
               {displaySender}
             </p>
+            <p className="pt-1 text-[10px] font-medium text-[#78716C]">
+              Free on Hornbill AI Studio • sky.hornbillaistudio.in
+            </p>
           </div>
         </div>
       </article>
@@ -218,21 +221,11 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
   })();
 
   return (
-    <div className="w-full max-w-full overflow-hidden">
+    <div className="w-full max-w-full">
       {showBadges && (
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-[#F3ECE1] text-[#2C221E] border border-[#D6CFC4]">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F3ECE1] text-[#2C221E] border border-[#E8E2D9]">
             Live Preview
-          </span>
-          <span
-            className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold border"
-            style={{
-              backgroundColor: theme.badgeBg,
-              color: theme.badgeText,
-              borderColor: `${theme.primaryColor}33`,
-            }}
-          >
-            15-Day Free Link
           </span>
         </div>
       )}

@@ -3,6 +3,8 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -23,6 +25,8 @@ import {
 } from '../types/xmas';
 
 export { isFirebaseConfigured };
+
+const MY_WALLS_KEY = 'hornbill_my_wishes_walls';
 
 const VALID_OCCASIONS: ReadonlySet<string> = new Set([
   'christmas',
@@ -45,34 +49,66 @@ function normalizeOccasion(raw: unknown): OccasionId {
   return VALID_OCCASIONS.has(s) ? (s as OccasionId) : 'christmas';
 }
 
+export function getMyWallIds(): string[] {
+  try {
+    const raw = localStorage.getItem(MY_WALLS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMyWallId(id: string): void {
+  try {
+    const prev = getMyWallIds();
+    const next = Array.from(new Set([id, ...prev])).slice(0, 40);
+    localStorage.setItem(MY_WALLS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function removeMyWallId(id: string): void {
+  try {
+    const next = getMyWallIds().filter((x) => x !== id);
+    localStorage.setItem(MY_WALLS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+}
+
 export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<XmasSpaceDocument> {
   const db = getFirestoreDb();
   const shortId = generateShortId(8);
   const nowMs = Date.now();
+  const durationHours = input.durationHours ?? 72;
   const unlockAtMs = input.mode === 'tree' ? XMAS_TREE_UNLOCK_AT_MS : nowMs;
-  const expiresAtMs = nowMs + XMAS_EXPIRY_MS;
+  const expiresAtMs = nowMs + durationHours * 60 * 60 * 1000;
   const occasion: OccasionId = input.occasion ?? 'christmas';
 
   const trimmedRecipient = input.recipientName?.trim().slice(0, 80);
   const trimmedGiftMessage = input.giftMessage?.trim().slice(0, 240);
+  const trimmedPrayerPoints = input.prayerPoints?.trim().slice(0, 600);
+
   const payload: Record<string, unknown> = {
     mode: input.mode,
     ownerName: input.ownerName.trim().slice(0, 80) || 'Friend',
     occasion,
+    durationHours,
     photoDataUrl: input.photoDataUrl ?? null,
     createdAt: Timestamp.fromMillis(nowMs),
     unlockAt: Timestamp.fromMillis(unlockAtMs),
     expiresAt: Timestamp.fromMillis(expiresAtMs),
   };
 
-  if (trimmedRecipient) {
-    payload.recipientName = trimmedRecipient;
-  }
-  if (trimmedGiftMessage) {
-    payload.giftMessage = trimmedGiftMessage;
-  }
+  if (trimmedRecipient) payload.recipientName = trimmedRecipient;
+  if (trimmedGiftMessage) payload.giftMessage = trimmedGiftMessage;
+  if (trimmedPrayerPoints) payload.prayerPoints = trimmedPrayerPoints;
 
   await setDoc(doc(db, 'xmas_spaces', shortId), payload);
+  saveMyWallId(shortId);
 
   return {
     id: shortId,
@@ -80,12 +116,84 @@ export async function createXmasSpace(input: CreateXmasSpaceInput): Promise<Xmas
     ownerName: String(payload.ownerName),
     recipientName: trimmedRecipient,
     giftMessage: trimmedGiftMessage,
+    prayerPoints: trimmedPrayerPoints,
+    durationHours,
     occasion,
     photoDataUrl: input.photoDataUrl,
     createdAtMs: nowMs,
     unlockAtMs,
     expiresAtMs,
   };
+}
+
+function docToSpace(id: string, data: Record<string, unknown>): XmasSpaceDocument {
+  const rawMode = String(data.mode || 'tree');
+  const mode: XmasMode = rawMode === 'nativity' ? 'nativity' : 'tree';
+  const createdAt = data.createdAt as Timestamp | undefined;
+  const unlockAt = data.unlockAt as Timestamp | undefined;
+  const expiresAt = data.expiresAt as Timestamp | undefined;
+  const createdAtMs = createdAt ? createdAt.toMillis() : Date.now();
+  const expiresAtMs = expiresAt ? expiresAt.toMillis() : undefined;
+  const durationHours =
+    typeof data.durationHours === 'number' && data.durationHours > 0
+      ? data.durationHours
+      : expiresAtMs
+        ? Math.max(1, Math.round((expiresAtMs - createdAtMs) / (60 * 60 * 1000)))
+        : 72;
+
+  return {
+    id,
+    mode,
+    ownerName: String(data.ownerName || 'Friend'),
+    recipientName:
+      typeof data.recipientName === 'string' && data.recipientName.trim()
+        ? data.recipientName.trim()
+        : undefined,
+    giftMessage:
+      typeof data.giftMessage === 'string' && data.giftMessage.trim()
+        ? data.giftMessage.trim()
+        : undefined,
+    prayerPoints:
+      typeof data.prayerPoints === 'string' && data.prayerPoints.trim()
+        ? data.prayerPoints.trim()
+        : undefined,
+    durationHours,
+    occasion: normalizeOccasion(data.occasion),
+    photoDataUrl: typeof data.photoDataUrl === 'string' ? data.photoDataUrl : undefined,
+    createdAtMs,
+    unlockAtMs: unlockAt ? unlockAt.toMillis() : XMAS_TREE_UNLOCK_AT_MS,
+    expiresAtMs,
+  };
+}
+
+export async function fetchActiveXmasSpaces(): Promise<XmasSpaceDocument[]> {
+  if (!isFirebaseConfigured) return [];
+  try {
+    const db = getFirestoreDb();
+    const q = query(
+      collection(db, 'xmas_spaces'),
+      orderBy('createdAt', 'desc'),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const now = Date.now();
+    return snap.docs
+      .map((d) => docToSpace(d.id, d.data() as Record<string, unknown>))
+      .filter((s) => !s.expiresAtMs || s.expiresAtMs > now);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchWishCount(spaceId: string): Promise<number> {
+  if (!isFirebaseConfigured) return 0;
+  try {
+    const db = getFirestoreDb();
+    const snap = await getDocs(collection(db, 'xmas_spaces', spaceId, 'wishes'));
+    return snap.size;
+  } catch {
+    return 0;
+  }
 }
 
 export type FetchXmasSpaceResult =
@@ -106,56 +214,31 @@ export async function fetchXmasSpace(spaceId: string): Promise<FetchXmasSpaceRes
       return { status: 'not_found' };
     }
 
-    const data = snap.data();
-    const rawMode = String(data.mode || 'tree');
-    const mode: XmasMode = rawMode === 'nativity' ? 'nativity' : 'tree';
-    const createdAt = data.createdAt as Timestamp | undefined;
-    const unlockAt = data.unlockAt as Timestamp | undefined;
-    const expiresAt = data.expiresAt as Timestamp | undefined;
-    const createdAtMs = createdAt ? createdAt.toMillis() : Date.now();
-    const expiresAtMs = expiresAt ? expiresAt.toMillis() : undefined;
-
-    if (expiresAtMs && expiresAtMs <= Date.now()) {
+    const space = docToSpace(snap.id, snap.data() as Record<string, unknown>);
+    if (space.expiresAtMs && space.expiresAtMs <= Date.now()) {
       return { status: 'expired' };
     }
 
-    return {
-      status: 'ok',
-      space: {
-        id: snap.id,
-        mode,
-        ownerName: String(data.ownerName || 'Friend'),
-        recipientName:
-          typeof data.recipientName === 'string' && data.recipientName.trim()
-            ? data.recipientName.trim()
-            : undefined,
-        giftMessage:
-          typeof data.giftMessage === 'string' && data.giftMessage.trim()
-            ? data.giftMessage.trim()
-            : undefined,
-        occasion: normalizeOccasion(data.occasion),
-        photoDataUrl: typeof data.photoDataUrl === 'string' ? data.photoDataUrl : undefined,
-        createdAtMs,
-        unlockAtMs: unlockAt ? unlockAt.toMillis() : XMAS_TREE_UNLOCK_AT_MS,
-        expiresAtMs,
-      },
-    };
+    return { status: 'ok', space };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to load 4D greeting.';
+    const message = err instanceof Error ? err.message : 'Unable to load Live Wishes wall.';
     return { status: 'error', message };
   }
 }
 
 export async function addXmasWish(
   spaceId: string,
-  input: CreateXmasWishInput
+  input: CreateXmasWishInput,
+  spaceExpiresAtMs?: number
 ): Promise<XmasWishDocument> {
   const db = getFirestoreDb();
   const nowMs = Date.now();
   const sender = input.anonymous ? 'Anonymous' : input.sender.trim() || 'Friend';
   const message = input.message.trim().slice(0, 240);
 
-  const expiresAtMs = nowMs + XMAS_EXPIRY_MS;
+  const expiresAtMs =
+    spaceExpiresAtMs && spaceExpiresAtMs > nowMs ? spaceExpiresAtMs : nowMs + XMAS_EXPIRY_MS;
+
   const payload = {
     sender: sender.slice(0, 60),
     anonymous: Boolean(input.anonymous),
