@@ -545,7 +545,7 @@ export function CalendarPage() {
             )}
 
             {/* Sticky Month Filter Row + Today Button */}
-            <div className="sticky top-[60px] z-20 -mx-4 px-4 py-2 bg-[#FAF7F2]/95 backdrop-blur-xs border-b border-[#E8E2D9]/70 flex items-center gap-2">
+            <div className="sticky top-[64px] z-20 -mx-4 px-4 py-2 bg-[#FAF7F2]/95 backdrop-blur-xs border-b border-[#E8E2D9]/70 flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleJumpToday}
