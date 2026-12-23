@@ -147,11 +147,14 @@ function getFestivalDotColor(category: NagalandCalendarEvent['category']): strin
 
 export function CalendarPage() {
   const navigate = useNavigate();
-  const today = useMemo(() => new Date(), []);
-  const todayYear = today.getFullYear();
-  const todayMonth = today.getMonth() + 1;
-  const todayDay = today.getDate();
-  const todayIso = `${todayYear}-${pad2(todayMonth)}-${pad2(todayDay)}`;
+  const todayIso = useMemo(
+    () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+    []
+  );
+  const [todayYear, todayMonth] = useMemo(() => {
+    const parts = todayIso.split('-').map(Number);
+    return [parts[0] || 2026, parts[1] || 12];
+  }, [todayIso]);
 
   const initialPeriod = useMemo(() => {
     const match = PERIOD_OPTIONS.find((p) => p.year === todayYear && p.month === todayMonth);

@@ -1,4 +1,4 @@
-import { ExternalLink, MessageCircle } from 'lucide-react';
+import { ExternalLink, Mail } from 'lucide-react';
 
 interface SkyBillboardSlotProps {
   compact?: boolean;
@@ -33,21 +33,20 @@ export function SkyBillboardSlot({ compact = false }: SkyBillboardSlotProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <a
-          href="https://wa.me/919862009008?text=Hi%20Hornbill%20AI%20Studio%2C%20I%20would%20like%20to%20enquire%20about%20a%20Sky%20Billboard%20spot."
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-h-[48px] px-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+          href="mailto:hornbillaistudio@gmail.com?subject=SKY%20Billboard%20Enquiry%20-%20live.hornbillaistudio.in"
+          aria-label="Email Hornbill AI Studio to advertise at hornbillaistudio@gmail.com"
+          className="min-h-[48px] px-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-base font-bold not-italic inline-flex items-center justify-center gap-2 transition-colors text-center"
         >
-          <MessageCircle className="w-4 h-4 shrink-0" />
-          <span>Advertise Here</span>
+          <Mail className="w-4 h-4 shrink-0" />
+          <span>Advertise via Email</span>
         </a>
         <a
           href="https://sky.hornbillaistudio.in"
           target="_blank"
           rel="noopener noreferrer"
-          className="min-h-[48px] px-3 rounded-xl border border-[#E8E2D9] bg-[#EFE9DF] hover:bg-[#E5DDD0] text-[#1C1917] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+          className="min-h-[48px] px-3 rounded-xl border border-[#E8E2D9] bg-[#EFE9DF] hover:bg-[#E5DDD0] text-[#1C1917] text-base font-semibold not-italic inline-flex items-center justify-center gap-1.5 transition-colors"
         >
           <span>View Sky</span>
           <ExternalLink className="w-4 h-4 shrink-0" />

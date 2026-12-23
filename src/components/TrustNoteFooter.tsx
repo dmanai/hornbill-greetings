@@ -1,4 +1,5 @@
 import { Mail } from 'lucide-react';
+import { InstallAppButton } from './InstallAppButton';
 
 export function TrustNoteFooter() {
   return (
@@ -8,6 +9,8 @@ export function TrustNoteFooter() {
       </p>
 
       <div className="flex flex-col items-center justify-center gap-2.5">
+        <InstallAppButton />
+
         <a
           href="mailto:hornbillaistudio@gmail.com"
           aria-label="Email Hornbill AI Studio at hornbillaistudio@gmail.com"
