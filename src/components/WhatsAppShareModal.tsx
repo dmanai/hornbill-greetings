@@ -125,7 +125,7 @@ export function WhatsAppShareModal({
           </div>
         </div>
 
-        {/* Optional Direct WhatsApp Number (Single mode only) */}
+        {/* Direct WhatsApp Number (Single mode only) */}
         {!isBulk && (
           <div className="space-y-1.5">
             <label
@@ -147,7 +147,7 @@ export function WhatsAppShareModal({
             <p className="text-sm text-[#57534E]">
               {normalizedDigits
                 ? `Opens chat directly with +${normalizedDigits} (never saved).`
-                : 'Leave blank to choose a contact or group inside WhatsApp.'}
+                : 'Enter a 10-digit WhatsApp number to send directly.'}
             </p>
           </div>
         )}
