@@ -10,6 +10,7 @@ interface WhatsAppShareModalProps {
   greeting: GreetingDocument;
   initialPhone: string;
   isLocalPreview: boolean;
+  sendMode?: 'single' | 'bulk';
   onPhoneChange: (phone: string) => void;
   onClose: () => void;
   onCopied: () => void;
@@ -19,6 +20,7 @@ export function WhatsAppShareModal({
   greeting,
   initialPhone,
   isLocalPreview,
+  sendMode = 'single',
   onPhoneChange,
   onClose,
   onCopied,
@@ -30,12 +32,15 @@ export function WhatsAppShareModal({
   const theme = THEMES[greeting.themeId];
   const shareUrl = `${window.location.origin}/g/${greeting.id}?t=${greeting.themeId}`;
 
-  const line1 = greeting.title.trim() || theme.defaultTitle;
+  const isBulk = sendMode === 'bulk' || greeting.recipientName === 'Hi!';
+  const line1 = isBulk
+    ? `Hi! ${greeting.title.trim() || theme.defaultTitle}`
+    : greeting.title.trim() || theme.defaultTitle;
   const line2 = shareUrl;
 
   const whatsappText = `${line1}\n${line2}`;
-  const whatsappHref = buildWhatsAppShareUrl(phone, whatsappText);
-  const normalizedDigits = normalizeWhatsAppDigits(phone);
+  const whatsappHref = buildWhatsAppShareUrl(isBulk ? '' : phone, whatsappText);
+  const normalizedDigits = isBulk ? '' : normalizeWhatsAppDigits(phone);
 
   const handlePhoneInput = (value: string) => {
     setPhone(value);
@@ -120,30 +125,32 @@ export function WhatsAppShareModal({
           </div>
         </div>
 
-        {/* Optional Direct WhatsApp Number */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="modalRecipientPhone"
-            className="flex items-center gap-1.5 text-base font-semibold text-[#2C221E]"
-          >
-            <Phone className="w-4 h-4 text-[#15803D]" />
-            <span>Recipient WhatsApp Number (Optional)</span>
-          </label>
-          <input
-            id="modalRecipientPhone"
-            type="tel"
-            inputMode="tel"
-            value={phone}
-            onChange={(e) => handlePhoneInput(e.target.value)}
-            placeholder="e.g. +91 98XXXXXXXX (Optional - leave blank to pick from WhatsApp)"
-            className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
-          />
-          <p className="text-sm text-[#57534E]">
-            {normalizedDigits
-              ? `Opens chat directly with +${normalizedDigits} (never saved).`
-              : 'Leave blank to choose a contact or group inside WhatsApp.'}
-          </p>
-        </div>
+        {/* Optional Direct WhatsApp Number (Single mode only) */}
+        {!isBulk && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="modalRecipientPhone"
+              className="flex items-center gap-1.5 text-base font-semibold text-[#2C221E]"
+            >
+              <Phone className="w-4 h-4 text-[#15803D]" />
+              <span>Recipient WhatsApp Number</span>
+            </label>
+            <input
+              id="modalRecipientPhone"
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => handlePhoneInput(e.target.value)}
+              placeholder="Enter 10-digit WhatsApp number"
+              className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#D6CFC4] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+            />
+            <p className="text-sm text-[#57534E]">
+              {normalizedDigits
+                ? `Opens chat directly with +${normalizedDigits} (never saved).`
+                : 'Leave blank to choose a contact or group inside WhatsApp.'}
+            </p>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="space-y-3 pt-1">
@@ -158,7 +165,7 @@ export function WhatsAppShareModal({
             className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-[#FAF7F2] font-semibold text-base flex items-center justify-center gap-2 transition-colors"
           >
             <MessageCircle className="w-5 h-5" />
-            <span>Send on WhatsApp</span>
+            <span>{isBulk ? 'Share to Multiple on WhatsApp' : 'Send on WhatsApp'}</span>
           </a>
 
           <button

@@ -3,10 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import {
   ChevronDown,
   ChevronUp,
+  Contact,
   Download,
   Loader2,
   MessageCircle,
   Sparkles,
+  User,
+  Users,
 } from 'lucide-react';
 import { AppTopBar } from '../components/AppTopBar';
 import { GreetingCardPreview } from '../components/GreetingCardPreview';
@@ -17,6 +20,7 @@ import { UnifiedPhotoUpload } from '../components/UnifiedPhotoUpload';
 import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
 import { THEMES } from '../config/themes';
 import { findUpcomingFestivalAlert } from '../data/nagalandCalendar2027';
+import { buildWhatsAppShareUrl } from '../lib/whatsapp';
 import { createGreeting, generateShortId, isFirebaseConfigured } from '../lib/firebase';
 import type { CustomThemeStyle, GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
 
@@ -193,6 +197,34 @@ const CONGRATS_TONE_PRESETS: Array<{ label: string; text: string }> = [
   },
 ];
 
+type SendMode = 'single' | 'bulk';
+
+interface SelectedContact {
+  name?: string[];
+  tel?: string[];
+}
+
+interface NavigatorWithContacts extends Navigator {
+  contacts?: {
+    select: (props: string[], options?: { multiple?: boolean }) => Promise<SelectedContact[]>;
+  };
+}
+
+function normalizeTenDigitIndianNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return digits.slice(1);
+  }
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits;
+}
+
 const STEPS = ['Occasion', 'Theme', 'Photo', 'Message', 'Preview', 'Share'];
 const MAX_MSG_CHARS = 120;
 
@@ -213,6 +245,15 @@ export function CreatorStudio() {
   const [message, setMessage] = useState(OCCASION_OPTIONS[0].message);
   const [senderName, setSenderName] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
+  const [sendMode, setSendMode] = useState<SendMode>('single');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [modalPhone, setModalPhone] = useState('');
+
+  const supportsContactPicker =
+    typeof navigator !== 'undefined' &&
+    typeof window !== 'undefined' &&
+    'contacts' in navigator &&
+    'ContactsManager' in window;
 
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
   const [compressedKb, setCompressedKb] = useState<number | null>(null);
@@ -340,16 +381,17 @@ export function CreatorStudio() {
     ctx.lineWidth = 6;
     ctx.strokeRect(64, 64, w - 128, h - 128);
 
+    const greetingLine =
+      sendMode === 'bulk'
+        ? 'Hi!'
+        : activeTheme.isMemorial
+          ? `IN LOVING MEMORY OF ${(recipientName.trim() || 'Beloved Soul').toUpperCase()}`
+          : `FOR ${(recipientName.trim() || 'Dear Friend').toUpperCase()}`;
+
     ctx.textAlign = 'center';
     ctx.fillStyle = activeTheme.primaryColor;
     ctx.font = '700 32px sans-serif';
-    ctx.fillText(
-      activeTheme.isMemorial
-        ? `IN LOVING MEMORY OF ${(recipientName.trim() || 'Beloved Soul').toUpperCase()}`
-        : `FOR ${(recipientName.trim() || 'Dear Friend').toUpperCase()}`,
-      w / 2,
-      360
-    );
+    ctx.fillText(greetingLine, w / 2, 360);
 
     ctx.fillStyle = '#1C1917';
     ctx.font = '800 76px Georgia, serif';
@@ -397,20 +439,52 @@ export function CreatorStudio() {
     showToast('success', 'Card downloaded as PNG.');
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handlePickContact = async () => {
+    try {
+      const nav = navigator as NavigatorWithContacts;
+      if (!nav.contacts?.select) return;
+      const results = await nav.contacts.select(['name', 'tel'], { multiple: false });
+      const chosen = results?.[0];
+      if (!chosen) return;
+      const rawTel = chosen.tel?.[0] || '';
+      const cleaned = normalizeTenDigitIndianNumber(rawTel);
+      if (cleaned) {
+        setRecipientPhone(cleaned);
+        setPhoneError(null);
+      }
+      const contactName = chosen.name?.[0]?.trim();
+      if (contactName && !recipientName.trim()) {
+        setRecipientName(contactName.slice(0, 80));
+      }
+    } catch {
+      // User cancelled or browser rejected — fail silently
+    }
+  };
+
+  const createAndOpenShare = async (directPhoneDigits: string) => {
     setCurrentStep(6);
 
     const finalRecipient =
-      recipientName.trim() || (activeTheme.isMemorial ? 'Beloved Soul' : 'Dear Friend');
+      sendMode === 'bulk'
+        ? 'Hi!'
+        : recipientName.trim() || (activeTheme.isMemorial ? 'Beloved Soul' : 'Dear Friend');
     const finalTitle = title.trim() || activeTheme.defaultTitle;
     const finalMessage = message.trim() || activeTheme.defaultMessage;
     const finalSender = senderName.trim() || 'Our Family';
 
+    const openWhatsApp = (greetingDoc: GreetingDocument) => {
+      const shareUrl = `${window.location.origin}/g/${greetingDoc.id}?t=${greetingDoc.themeId}`;
+      const text =
+        sendMode === 'bulk'
+          ? `Hi! ${finalTitle}\n${shareUrl}`
+          : `${finalTitle}\n${shareUrl}`;
+      const href = buildWhatsAppShareUrl(directPhoneDigits, text);
+      window.open(href, '_blank', 'noopener,noreferrer');
+    };
+
     if (!isFirebaseConfigured) {
       const nowMs = Date.now();
-      setIsLocalPreviewShare(true);
-      setCreatedGreeting({
+      const previewDoc: GreetingDocument = {
         id: generateShortId(8),
         mode,
         themeId,
@@ -422,7 +496,11 @@ export function CreatorStudio() {
         customTheme: themeId === 'custom' ? customTheme : undefined,
         createdAtMs: nowMs,
         expiresAtMs: nowMs + 72 * 60 * 60 * 1000,
-      });
+      };
+      setIsLocalPreviewShare(true);
+      setModalPhone(directPhoneDigits);
+      setCreatedGreeting(previewDoc);
+      openWhatsApp(previewDoc);
       return;
     }
 
@@ -439,12 +517,33 @@ export function CreatorStudio() {
         customTheme: themeId === 'custom' ? customTheme : undefined,
       });
       setIsLocalPreviewShare(false);
+      setModalPhone(directPhoneDigits);
       setCreatedGreeting(doc);
+      openWhatsApp(doc);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Could not save your greeting.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sendMode === 'bulk') {
+      setPhoneError(null);
+      await createAndOpenShare('');
+      return;
+    }
+
+    const tenDigits = normalizeTenDigitIndianNumber(recipientPhone);
+    if (!/^[0-9]{10}$/.test(tenDigits)) {
+      setPhoneError(
+        "Enter a 10-digit WhatsApp number, choose from Phone Contacts, or tap 'Pick chat in WhatsApp' below."
+      );
+      return;
+    }
+    setPhoneError(null);
+    await createAndOpenShare(tenDigits);
   };
 
   return (
@@ -520,7 +619,7 @@ export function CreatorStudio() {
             <GreetingCardPreview
               mode={mode}
               themeId={themeId}
-              recipientName={recipientName}
+              recipientName={sendMode === 'bulk' ? 'Hi!' : recipientName}
               title={title}
               message={message}
               senderName={senderName}
@@ -735,26 +834,70 @@ export function CreatorStudio() {
             />
           </section>
 
-          {/* 4. Form Fields (Exact Order) */}
+          {/* 4. Form Fields (2-Mode Toggle: 1 Person vs Bulk / Groups) */}
           <section className="rounded-2xl bg-[#FFFFFF] border border-[#E8E2D9] p-4 space-y-4">
             <h2 className="text-sm font-bold text-[#1C1917]">4. Names &amp; Personal Message</h2>
 
-            {/* Field 1: Recipient Name */}
-            <div className="space-y-1.5">
-              <label htmlFor="recipientName" className="block text-sm font-semibold text-[#1C1917]">
-                Recipient Name
-              </label>
-              <input
-                id="recipientName"
-                type="text"
-                maxLength={80}
-                value={recipientName}
-                onFocus={() => setCurrentStep(4)}
-                onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="e.g. Dear Friend"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
-              />
+            {/* 2-Button Send Mode Pill Switcher */}
+            <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sending Mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sendMode === 'single'}
+                onClick={() => {
+                  setSendMode('single');
+                  setPhoneError(null);
+                }}
+                className={`min-h-[48px] px-3 rounded-xl border text-sm font-bold not-italic inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  sendMode === 'single'
+                    ? 'bg-[#15803D] text-white border-[#15803D] shadow-sm'
+                    : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9] hover:bg-[#EFE9DF]'
+                }`}
+              >
+                <User className="w-4 h-4 shrink-0" />
+                <span>1 Person</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sendMode === 'bulk'}
+                onClick={() => {
+                  setSendMode('bulk');
+                  setPhoneError(null);
+                }}
+                className={`min-h-[48px] px-3 rounded-xl border text-sm font-bold not-italic inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  sendMode === 'bulk'
+                    ? 'bg-[#15803D] text-white border-[#15803D] shadow-sm'
+                    : 'bg-[#F3ECE1] text-[#1C1917] border-[#E8E2D9] hover:bg-[#EFE9DF]'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>Bulk / Groups</span>
+              </button>
             </div>
+
+            {sendMode === 'bulk' ? (
+              <div className="rounded-xl bg-[#ECFDF5] border border-[#86EFAC] px-3.5 py-2.5 text-xs sm:text-sm font-medium text-[#14532D] leading-snug">
+                Great for sending to multiple friends, family &amp; church groups at once — card greets with &lsquo;Hi!&rsquo;.
+              </div>
+            ) : (
+              /* Field 1: Recipient Name (1 Person mode only) */
+              <div className="space-y-1.5">
+                <label htmlFor="recipientName" className="block text-sm font-semibold text-[#1C1917]">
+                  Recipient Name
+                </label>
+                <input
+                  id="recipientName"
+                  type="text"
+                  maxLength={80}
+                  value={recipientName}
+                  onFocus={() => setCurrentStep(4)}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  placeholder="e.g. Mom, Uncle, Dear Friend"
+                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
+                />
+              </div>
+            )}
 
             {/* Field 2: Personal Message / Caption + Counter + 4 Tone Buttons */}
             <div className="space-y-2">
@@ -807,54 +950,96 @@ export function CreatorStudio() {
               />
             </div>
 
-            {/* Field 4: Recipient WhatsApp Number (Optional) */}
-            <div className="space-y-1.5">
-              <label htmlFor="recipientPhone" className="block text-sm font-semibold text-[#1C1917]">
-                Recipient WhatsApp Number (Optional)
-              </label>
-              <input
-                id="recipientPhone"
-                type="tel"
-                inputMode="numeric"
-                maxLength={15}
-                value={recipientPhone}
-                onChange={(e) => setRecipientPhone(e.target.value)}
-                placeholder="Enter 10-digit WhatsApp number"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
-              />
-              <p className="text-xs text-[#78716C]">
-                Only for your own share tap, never posted publicly
-              </p>
-            </div>
+            {/* Field 4: Recipient WhatsApp Number (1 Person mode only) */}
+            {sendMode === 'single' && (
+              <div className="space-y-2">
+                <label htmlFor="recipientPhone" className="block text-sm font-semibold text-[#1C1917]">
+                  Recipient WhatsApp Number
+                </label>
+                <input
+                  id="recipientPhone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={15}
+                  value={recipientPhone}
+                  onChange={(e) => {
+                    setRecipientPhone(e.target.value);
+                    if (phoneError) setPhoneError(null);
+                  }}
+                  placeholder="Enter 10-digit WhatsApp number"
+                  className={`w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D] ${
+                    phoneError ? 'border-[#DC2626]' : 'border-[#E8E2D9]'
+                  }`}
+                />
+                {supportsContactPicker && (
+                  <button
+                    type="button"
+                    onClick={handlePickContact}
+                    className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#D6CFC4] text-sm font-semibold text-[#1C1917] inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Contact className="w-4 h-4 text-[#15803D]" />
+                    <span>Choose from Phone Contacts</span>
+                  </button>
+                )}
+                {phoneError && (
+                  <p className="text-xs font-medium text-[#B91C1C] leading-snug">{phoneError}</p>
+                )}
+                <p className="text-xs text-[#78716C]">
+                  Only for your own share tap — never saved or posted publicly.
+                </p>
+              </div>
+            )}
           </section>
 
           {/* 6. Download Card & Share on WhatsApp */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={handleDownloadCard}
-              className="w-full min-h-[48px] px-4 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#E8E2D9] text-[#1C1917] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>Download Card</span>
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Creating Link...</span>
-                </>
-              ) : (
-                <>
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Share on WhatsApp</span>
-                </>
-              )}
-            </button>
+          <section className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadCard}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD0] border border-[#E8E2D9] text-[#1C1917] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Card</span>
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Creating Link...</span>
+                  </>
+                ) : (
+                  <>
+                    <MessageCircle className="w-4 h-4" />
+                    <span>
+                      {sendMode === 'bulk'
+                        ? 'Share to Multiple on WhatsApp'
+                        : 'Share on WhatsApp'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {sendMode === 'single' && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPhoneError(null);
+                    createAndOpenShare('');
+                  }}
+                  className="text-xs sm:text-sm font-semibold text-[#15803D] hover:text-[#166534] underline underline-offset-4 disabled:opacity-50"
+                >
+                  Don&apos;t know the number? Pick their chat in WhatsApp
+                </button>
+              </div>
+            )}
           </section>
         </form>
 
@@ -865,8 +1050,9 @@ export function CreatorStudio() {
       {createdGreeting && (
         <WhatsAppShareModal
           greeting={createdGreeting}
-          initialPhone={recipientPhone}
+          initialPhone={sendMode === 'bulk' ? '' : modalPhone}
           isLocalPreview={isLocalPreviewShare}
+          sendMode={sendMode}
           onPhoneChange={setRecipientPhone}
           onClose={() => setCreatedGreeting(null)}
           onCopied={() => showToast('success', 'Greeting link copied to clipboard.')}

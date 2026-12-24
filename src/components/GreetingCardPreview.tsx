@@ -124,8 +124,9 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
                   className="text-xs font-extrabold uppercase tracking-wider"
                   style={{ color: theme.primaryColor }}
                 >
-                  {theme.isMemorial ? 'In Loving Memory Of ' : 'For '}
-                  {recipientName.trim()}
+                  {recipientName.trim() === 'Hi!'
+                    ? 'Hi!'
+                    : `${theme.isMemorial ? 'In Loving Memory Of ' : 'For '}${recipientName.trim()}`}
                 </p>
               )}
               {message?.trim() && (
@@ -202,9 +203,11 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
               className="text-xs font-extrabold uppercase tracking-widest"
               style={{ color: theme.primaryColor }}
             >
-              {theme.isMemorial
-                ? `In Loving Memory Of ${displayRecipient}`
-                : `For ${displayRecipient}`}
+              {displayRecipient === 'Hi!'
+                ? 'Hi!'
+                : theme.isMemorial
+                  ? `In Loving Memory Of ${displayRecipient}`
+                  : `For ${displayRecipient}`}
             </p>
 
             <h2 className="text-3xl font-extrabold tracking-tight text-[#1C1917] leading-tight break-words">
