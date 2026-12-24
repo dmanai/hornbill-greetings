@@ -4,10 +4,6 @@ import { InstallAppButton } from './InstallAppButton';
 export function TrustNoteFooter() {
   return (
     <footer className="w-full pt-2 pb-6 text-center space-y-3">
-      <p className="text-xs font-medium text-[#78716C] not-italic">
-        Free to browse • No login required
-      </p>
-
       <div className="flex flex-col items-center justify-center gap-2.5">
         <InstallAppButton />
 

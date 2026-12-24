@@ -12,6 +12,8 @@ export interface GreetingCardPreviewProps {
   senderName: string;
   imageDataUrl?: string | null;
   customTheme?: CustomThemeStyle;
+  badgeLabelOverride?: string;
+  senderPrefixOverride?: string;
   showBadges?: boolean;
   onUploadClick?: () => void;
 }
@@ -25,6 +27,8 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
   senderName,
   imageDataUrl,
   customTheme,
+  badgeLabelOverride,
+  senderPrefixOverride,
   showBadges = true,
   onUploadClick,
 }) => {
@@ -33,7 +37,8 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
     themeId === 'custom' && customTheme
       ? {
           ...baseTheme,
-          label: customTheme.badgeText.trim() || 'Special Day',
+          label: badgeLabelOverride || customTheme.badgeText.trim() || 'Special Day',
+          senderPrefix: senderPrefixOverride || baseTheme.senderPrefix,
           primaryColor: customTheme.accentColor,
           secondaryColor: customTheme.accentColor,
           cardBg: customTheme.bgTint,
@@ -41,7 +46,11 @@ export const GreetingCardPreview: React.FC<GreetingCardPreviewProps> = ({
           badgeBg: `${customTheme.accentColor}1A`,
           badgeText: customTheme.accentColor,
         }
-      : baseTheme;
+      : {
+          ...baseTheme,
+          label: badgeLabelOverride || baseTheme.label,
+          senderPrefix: senderPrefixOverride || baseTheme.senderPrefix,
+        };
   const isUploadMode = mode === 'card916' || mode === 'upload916' || mode === 'upload';
 
   const cardElement = (() => {

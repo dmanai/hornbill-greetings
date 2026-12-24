@@ -21,6 +21,7 @@ import { createGreeting, generateShortId, isFirebaseConfigured } from '../lib/fi
 import type { CustomThemeStyle, GreetingDocument, StudioMode, ThemeId } from '../types/greeting';
 
 type OccasionKey =
+  | 'christmas'
   | 'goodmorning'
   | 'birthday'
   | 'wedding'
@@ -37,13 +38,23 @@ const OCCASION_OPTIONS: Array<{
   themeId: ThemeId;
   title: string;
   message: string;
+  senderPrefix: string;
 }> = [
+  {
+    id: 'christmas',
+    label: 'Christmas',
+    themeId: 'christmas',
+    title: 'Merry Christmas',
+    message: 'Wishing you peace, warmth, and joyful moments with loved ones this Christmas.',
+    senderPrefix: 'Christmas Greeting from',
+  },
   {
     id: 'goodmorning',
     label: 'Good Morning',
     themeId: 'newyear',
     title: 'Good Morning & Blessing',
     message: 'Good morning! May peace, strength, and grace brighten your day.',
+    senderPrefix: 'Morning Blessing from',
   },
   {
     id: 'birthday',
@@ -51,6 +62,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'birthday',
     title: 'Happy Birthday',
     message: 'Celebrating you today! Wishing you joy, good health, and blessings.',
+    senderPrefix: 'Birthday Wishes from',
   },
   {
     id: 'wedding',
@@ -58,6 +70,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'anniversary',
     title: 'Happy Wedding',
     message: 'Wishing you both a lifetime of love, unity, and God’s blessings.',
+    senderPrefix: 'Wedding Wishes from',
   },
   {
     id: 'thankyou',
@@ -65,6 +78,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'newyear',
     title: 'Thank You',
     message: 'Thank you so much for your kindness and support. Truly grateful.',
+    senderPrefix: 'With Gratitude from',
   },
   {
     id: 'festival',
@@ -72,6 +86,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'festival',
     title: 'Warm Festival Wishes',
     message: 'Wishing you and your family joy, peace, and warm festive moments.',
+    senderPrefix: 'Festival Greetings from',
   },
   {
     id: 'anniversary',
@@ -79,6 +94,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'anniversary',
     title: 'Happy Anniversary',
     message: 'Wishing you continued love, grace, and cherished years together.',
+    senderPrefix: 'Anniversary Wishes from',
   },
   {
     id: 'churchprayer',
@@ -86,6 +102,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'christmas',
     title: 'Praying for You',
     message: 'Holding you in prayer today. May the Lord grant peace and healing.',
+    senderPrefix: 'Prayers from',
   },
   {
     id: 'rip',
@@ -93,6 +110,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'rip',
     title: 'In Loving Memory',
     message: 'With deepest sympathy and prayers. May cherished memories bring peace.',
+    senderPrefix: 'A Memorial Tribute from',
   },
   {
     id: 'congratulations',
@@ -100,6 +118,7 @@ const OCCASION_OPTIONS: Array<{
     themeId: 'custom',
     title: 'Congratulations!',
     message: 'Congratulations on your achievement! Wishing you continued success and blessings.',
+    senderPrefix: 'Warm Wishes from',
   },
 ];
 
@@ -179,9 +198,9 @@ const MAX_MSG_CHARS = 120;
 
 export function CreatorStudio() {
   const [searchParams] = useSearchParams();
-  const [occasion, setOccasion] = useState<OccasionKey>('goodmorning');
-  const [themeKey, setThemeKey] = useState<string>('newyear');
-  const [themeId, setThemeId] = useState<ThemeId>('newyear');
+  const [occasion, setOccasion] = useState<OccasionKey>('christmas');
+  const [themeKey, setThemeKey] = useState<string>('christmas');
+  const [themeId, setThemeId] = useState<ThemeId>('christmas');
   const [mode, setMode] = useState<StudioMode>('quick');
   const [customTheme, setCustomTheme] = useState<CustomThemeStyle>({
     accentColor: '#15803D',
@@ -206,12 +225,15 @@ export function CreatorStudio() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const upcomingFestival = findUpcomingFestivalAlert();
-  const baseTheme = THEMES[themeId] || THEMES.newyear;
+  const activeOccasion =
+    OCCASION_OPTIONS.find((o) => o.id === occasion) || OCCASION_OPTIONS[0];
+  const baseTheme = THEMES[themeId] || THEMES.christmas;
   const activeTheme =
     themeId === 'custom'
       ? {
           ...baseTheme,
-          label: customTheme.badgeText.trim() || 'Special Day',
+          label: customTheme.badgeText.trim() || activeOccasion.label,
+          senderPrefix: activeOccasion.senderPrefix,
           primaryColor: customTheme.accentColor,
           secondaryColor: customTheme.accentColor,
           cardBg: customTheme.bgTint,
@@ -219,7 +241,11 @@ export function CreatorStudio() {
           badgeBg: `${customTheme.accentColor}1A`,
           badgeText: customTheme.accentColor,
         }
-      : baseTheme;
+      : {
+          ...baseTheme,
+          label: activeOccasion.label,
+          senderPrefix: activeOccasion.senderPrefix,
+        };
   const activeTonePresets = occasion === 'congratulations' ? CONGRATS_TONE_PRESETS : TONE_PRESETS;
 
   const showToast = (type: 'success' | 'error', msg: string) => {
@@ -483,7 +509,7 @@ export function CreatorStudio() {
             onClick={() => setPreviewExpanded((v) => !v)}
             className="w-full flex items-center justify-between text-sm font-bold text-[#1C1917]"
           >
-            <span>5. Live Preview</span>
+            <span>Live Preview</span>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D]">
               {previewExpanded ? 'Hide' : 'Show'}
               {previewExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -500,6 +526,12 @@ export function CreatorStudio() {
               senderName={senderName}
               imageDataUrl={imageDataUrl}
               customTheme={themeId === 'custom' ? customTheme : undefined}
+              badgeLabelOverride={
+                themeId === 'custom'
+                  ? customTheme.badgeText.trim() || activeOccasion.label
+                  : activeOccasion.label
+              }
+              senderPrefixOverride={activeOccasion.senderPrefix}
               showBadges={false}
             />
           )}
@@ -787,7 +819,7 @@ export function CreatorStudio() {
                 maxLength={15}
                 value={recipientPhone}
                 onChange={(e) => setRecipientPhone(e.target.value)}
-                placeholder="e.g. 9862009008"
+                placeholder="Enter 10-digit WhatsApp number"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E2D9] text-base text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#15803D]"
               />
               <p className="text-xs text-[#78716C]">

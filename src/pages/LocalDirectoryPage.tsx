@@ -614,18 +614,18 @@ export function LocalDirectoryPage() {
                   {submittedBiz.name} submitted!
                 </p>
                 <p className="text-xs text-[#57534E]">
-                  Tap below to verify on WhatsApp so your listing goes live quickly.
+                  Tap below to verify by email so your listing goes live quickly.
                 </p>
                 <a
-                  href={`https://wa.me/919862009008?text=${encodeURIComponent(
+                  href={`mailto:hornbillaistudio@gmail.com?subject=${encodeURIComponent(
+                    `Verify Listing: ${submittedBiz.name}`
+                  )}&body=${encodeURIComponent(
                     `Hi, please verify my free listing on Hornbill AI Studio:\nBusiness: ${submittedBiz.name}\nCity: ${submittedBiz.city}\nCategory: ${submittedBiz.category}`
                   )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] text-white text-sm font-bold inline-flex items-center justify-center gap-2"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Tap to Verify on WhatsApp</span>
+                  <span>Tap to Verify via Email</span>
                 </a>
                 <button
                   type="button"
@@ -838,16 +838,22 @@ export function LocalDirectoryPage() {
                   </div>
                   <p className="text-sm text-[#1C1917] leading-relaxed">{biz.description}</p>
                   <a
-                    href={`https://wa.me/91${biz.whatsapp}?text=${encodeURIComponent(
-                      `Hi ${biz.name}, I found you on Hornbill AI Studio Local Directory.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={
+                      biz.whatsapp
+                        ? `https://wa.me/91${biz.whatsapp}?text=${encodeURIComponent(
+                            `Hi ${biz.name}, I found you on Hornbill AI Studio Local Directory.`
+                          )}`
+                        : `mailto:hornbillaistudio@gmail.com?subject=${encodeURIComponent(
+                            `Enquiry: ${biz.name}`
+                          )}`
+                    }
+                    target={biz.whatsapp ? '_blank' : undefined}
+                    rel={biz.whatsapp ? 'noopener noreferrer' : undefined}
                     onClick={(e) => e.stopPropagation()}
                     className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    <span>WhatsApp</span>
+                    <span>{biz.whatsapp ? 'WhatsApp' : 'Contact via Email'}</span>
                   </a>
                 </article>
               ))}
@@ -952,15 +958,21 @@ export function LocalDirectoryPage() {
                 </p>
 
                 <a
-                  href={`https://wa.me/91${activeSlide.whatsapp}?text=${encodeURIComponent(
-                    `Hi ${activeSlide.name}, I found you on Hornbill AI Studio Local Directory.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={
+                    activeSlide.whatsapp
+                      ? `https://wa.me/91${activeSlide.whatsapp}?text=${encodeURIComponent(
+                          `Hi ${activeSlide.name}, I found you on Hornbill AI Studio Local Directory.`
+                        )}`
+                      : `mailto:hornbillaistudio@gmail.com?subject=${encodeURIComponent(
+                          `Enquiry: ${activeSlide.name}`
+                        )}`
+                  }
+                  target={activeSlide.whatsapp ? '_blank' : undefined}
+                  rel={activeSlide.whatsapp ? 'noopener noreferrer' : undefined}
                   className="w-full min-h-[48px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-lg"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Chat on WhatsApp</span>
+                  <span>{activeSlide.whatsapp ? 'Chat on WhatsApp' : 'Contact via Email'}</span>
                 </a>
               </div>
             </div>
